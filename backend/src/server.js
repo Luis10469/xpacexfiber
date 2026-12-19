@@ -1,6 +1,6 @@
 import app from "./app.js";
 import { connectDB } from "./config/db.js";
-import { programarLimpiezaMensajes } from "./services/ticketRetention.service.js";
+import { programarLimpiezaMensajes } from "./jobs/ticketRetention.job.js";
 import dotenv from "dotenv";
 
 dotenv.config();

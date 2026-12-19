@@ -1,291 +1,99 @@
-# 🌐 WiFiConnect ISP
+# SpaceX Fiber
 
-Sistema de gestión para proveedores de Internet (ISP), desarrollado con React, Node.js, Express y SQL Server.
+Proyecto académico de gestión de servicios de internet para el SENA, también identificado como WiFiConnect en documentos históricos. Incluye portal público, panel administrativo y panel del cliente.
 
-Permite administrar clientes, usuarios, planes de Internet, zonas de cobertura y el proceso de autenticación mediante JWT.
+El proyecto usa React 18, Vite y Tailwind en el frontend, una API REST con Node.js y Express, y PostgreSQL (Neon en producción). El backend es un monolito organizado por módulos de negocio.
 
----
+## Documentación vigente
 
-# 🚀 Tecnologías utilizadas
+- [Arquitectura y reglas de dependencias](docs/ARQUITECTURA.md).
+- [Registro de reorganización y validación](docs/REORGANIZACION_2026-10-19.md).
+- [Configuración de despliegue](docs/DEPLOY.md).
 
-## Frontend
+Los documentos Word, PDF y las bitácoras anteriores describen etapas históricas. Sus rutas de archivos, referencias a MySQL y estados de implementación pueden diferir del código actual. Para ubicar archivos, usar la guía de arquitectura.
 
-- React
-- Vite
-- Tailwind CSS
-- Axios
-- React Router DOM
+## Estructura
 
-## Backend
-
-- Node.js
-- Express.js
-- JWT (JSON Web Token)
-- Nodemailer
-- SQL Server (mssql)
-
-## Base de datos
-
-- Microsoft SQL Server
-
----
-
-# 📂 Estructura del proyecto
-
-```
-WiFiConnect/
-│
+```text
+APP/
 ├── backend/
 │   ├── src/
-│   │   ├── config/
-│   │   ├── controllers/
-│   │   ├── middleware/
-│   │   ├── routes/
-│   │   ├── services/
+│   │   ├── modules/        # 11 módulos: rutas, controladores, servicios y repositorios
+│   │   ├── config/         # PostgreSQL y correo
+│   │   ├── middleware/     # JWT, roles, rate limit y uploads
+│   │   ├── errors/         # Errores de aplicación
+│   │   ├── jobs/           # Planificación de tareas
+│   │   ├── routes/         # Composición de la API
+│   │   ├── templates/      # Correo y sus imágenes
+│   │   ├── infrastructure/
 │   │   ├── utils/
-│   │   ├── app.js
-│   │   └── server.js
-│   │
-│   ├── package.json
-│   └── .env
-│
-├── frontend/
-│   ├── src/
-│   │   ├── assets/
-│   │   ├── components/
-│   │   ├── layouts/
-│   │   ├── pages/
-│   │   ├── services/
-│   │   ├── routes/
-│   │   ├── App.jsx
-│   │   └── main.jsx
-│   │
-│   ├── package.json
-│   └── vite.config.js
-│
-└── README.md
+│   │   ├── app.js          # Aplicación Express, sin abrir puerto
+│   │   └── server.js       # Conexión, tareas y escucha HTTP
+│   └── test/               # Pruebas HTTP con SQL y correo simulados
+├── frontend/src/
+│   ├── app/                # Rutas, layouts y navegación
+│   ├── features/           # Páginas, componentes y hooks por funcionalidad
+│   ├── shared/             # Componentes genéricos y cliente Axios
+│   └── main.jsx
+├── database/               # Scripts SQL y migraciones existentes
+├── docs/
+└── scripts/                # Verificación de arquitectura
 ```
 
----
+## Preparación local
 
-# ⚙️ Instalación
+Repositorio: <https://github.com/Luis10469/xpacexfiber.git>.
 
-## Clonar el repositorio
+Usar Node.js 24 para desarrollo y pruebas (`.nvmrc`). Cada aplicación conserva su propio `package.json` y `package-lock.json`; no se usan npm workspaces.
 
-```bash
-git clone https://github.com/TU-USUARIO/WifiConnect.git
+```powershell
+npm --prefix backend ci
+npm --prefix frontend ci
+
+if (!(Test-Path backend/.env)) { Copy-Item backend/.env.example backend/.env }
+if (!(Test-Path frontend/.env)) { Copy-Item frontend/.env.example frontend/.env }
 ```
 
----
+Completar las variables privadas de `backend/.env`, en especial `DATABASE_URL` (PostgreSQL local o Neon). En una base vacía: `npm run db:esquema` y luego `npm run crear-admin` (ver `docs/DEPLOY.md`).
 
-## Backend
+El esquema debe estar preparado antes de iniciar la API. Los scripts históricos no constituyen todavía una instalación completa y automatizada desde cero; revisar las diferencias descritas en la guía de arquitectura antes de aplicar SQL.
 
-Entrar al proyecto
+**Operación existente:** al iniciar `server.js`, se ejecuta una limpieza de mensajes de tickets con más de siete días y se programa cada 24 horas. También alcanza tickets abiertos. Usar una base de desarrollo para ejecutar el servidor durante pruebas.
 
-```bash
-cd backend
+En dos terminales, desde la raíz:
+
+```powershell
+npm run dev:backend
 ```
 
-Instalar dependencias
-
-```bash
-npm install
+```powershell
+npm run dev:frontend
 ```
 
-Ejecutar
+Frontend: `http://localhost:5173`. API: `http://localhost:4000/api`. `VITE_API_URL` configura el destino de Axios.
 
-```bash
-npm run dev
+## Verificación
+
+```powershell
+npm run verify
 ```
 
----
+Ejecuta la revisión de imports y capas, las pruebas del backend y la compilación del frontend. También se pueden ejecutar por separado:
 
-## Frontend
-
-```bash
-cd frontend
+```powershell
+npm run check:architecture
+npm test
+npm run build
 ```
 
-Instalar dependencias
+Las pruebas cargan `app.js`, simulan la base de datos y el correo, y no leen `.env` ni ejecutan `server.js`. Validan contratos HTTP y regresiones con datos en memoria; no verifican producción ni la ejecución real de las consultas SQL.
 
-```bash
-npm install
-```
+## Módulos
 
-Ejecutar
+Autenticación y recuperación de contraseña; usuarios; clientes y servicio contratado; planes; zonas; dashboard; auditoría de accesos; tickets con mensajes; noticias y notificaciones; reportes; facturación manual con sugerencias y control de duplicados.
 
-```bash
-npm run dev
-```
+La facturación mensual automática permanece sin activar. El medidor de velocidad del portal del cliente es una simulación, no una medición de red.
 
----
+## Autoría
 
-# 🔐 Variables de entorno
-
-Crear un archivo
-
-```
-.env
-```
-
-Ejemplo
-
-```env
-PORT=4000
-
-DB_HOST=LUISVILLA\MSSQLSERVER01
-DB_NAME=wifi_connect
-DB_TRUSTED_CONNECTION=true
-
-JWT_SECRET=tu_clave_super_secreta
-JWT_EXPIRES_IN=2h
-
-MAIL_HOST=smtp.gmail.com
-MAIL_PORT=587
-MAIL_USER=correo@gmail.com
-MAIL_PASS=contraseña
-```
-
----
-
-# ✨ Funcionalidades
-
-## Autenticación
-
-- Login
-- JWT
-- Roles
-- Protección de rutas
-
----
-
-## Administración
-
-- Gestión de usuarios
-- Gestión de clientes
-- Gestión de planes
-- Gestión de zonas
-
----
-
-## Clientes
-
-Permite
-
-- Registrar clientes
-- Editar clientes
-- Suspender clientes
-- Asignar plan
-- Asignar zona
-- Cambiar dirección
-- Cambiar estado
-
----
-
-## Planes
-
-- Crear
-- Editar
-- Eliminar
-- Consultar
-
----
-
-## Zonas
-
-- Crear
-- Editar
-- Eliminar
-- Consultar
-
----
-
-# 🗄 Base de datos
-
-El sistema utiliza Microsoft SQL Server.
-
-Tablas principales
-
-- usuarios
-- clientes
-- planes
-- zonas
-- roles
-- facturas
-- pagos
-- tickets
-
----
-
-# 🔒 Seguridad
-
-El sistema utiliza
-
-- JWT
-- Middleware de autenticación
-- Middleware por roles
-- Rutas protegidas
-
----
-
-# 📈 Estado del proyecto
-
-## Finalizado
-
-- Login
-- Dashboard
-- Usuarios
-- Clientes
-- Planes
-- Zonas
-- CRUD completo
-- SQL Server
-- JWT
-
-## En desarrollo
-
-- Facturación
-- Pagos
-- Reportes
-- Tickets
-- Dashboard avanzado
-- Protected Routes
-- Notificaciones por correo
-
----
-
-# 🚀 Despliegue
-
-Backend en Render y frontend en Vercel, con la base de datos en Azure SQL.
-Guía paso a paso, variables de entorno necesarias y checklist en
-[`docs/DEPLOY.md`](docs/DEPLOY.md).
-
----
-
-# 🛠 Scripts
-
-Backend
-
-```bash
-npm run dev
-```
-
-Frontend
-
-```bash
-npm run dev
-```
-
----
-
-# 👨‍💻 Autor
-
-**Luis Villa**
-
-Estudiante de Análisis y Desarrollo de Software
-
----
-
-# 📄 Licencia
-
-Proyecto desarrollado con fines académicos y de aprendizaje.
+Luis Villa — proyecto académico de Análisis y Desarrollo de Software.

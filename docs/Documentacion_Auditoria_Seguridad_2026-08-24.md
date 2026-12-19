@@ -18,8 +18,8 @@ Se realizó una auditoría de seguridad del backend de WiFiConnect (Node.js + Ex
 ### Descripción
 El archivo `backend/.env` estaba trackeado por git desde el primer commit del proyecto (`442a092`). Como el repositorio remoto es **público**, cualquier persona podía leer su contenido, incluyendo:
 
-- `JWT_SECRET=clave_super_secreta_wifi_connect_2026`
-- `MAIL_PASS=vnwuewysfkgfefop` (contraseña de aplicación de Gmail de `holaxrp@gmail.com`)
+- `JWT_SECRET=[REDACTADO — clave antigua ya rotada]`
+- `MAIL_PASS=[REDACTADO — clave antigua ya rotada]` (contraseña de aplicación de Gmail de `holaxrp@gmail.com`)
 
 ### Impacto
 El middleware `backend/src/middleware/auth.js` valida los tokens únicamente verificando la firma contra `JWT_SECRET`, sin comprobar el token contra ninguna lista de revocación ni volver a consultar el estado del usuario en la base de datos. Con el `JWT_SECRET` expuesto, cualquiera podía **forjar un JWT válido con `rol: "admin"`**, sin necesidad de credenciales, y obtener acceso total a todos los endpoints protegidos (gestión de clientes, usuarios, tickets, dashboard, etc.).
@@ -32,7 +32,7 @@ La contraseña de aplicación de Gmail expuesta permite además enviar correo en
 - Se rotó el `JWT_SECRET` localmente por uno nuevo, generado aleatoriamente (384 bits, `crypto.randomBytes(48)`). Todas las sesiones activas quedarán invalidadas la próxima vez que se reinicie el backend con el nuevo valor.
 
 ### Actualización — 24-ago-2026
-`MAIL_PASS` fue rotado por el equipo: se generó una nueva contraseña de aplicación de Gmail y se actualizó en `backend/.env` local. La contraseña anterior (`vnwuewysfkgfefop`) queda inválida en Google, aunque sigue visible en el historial público de git (ver punto pendiente de limpieza de historial más abajo).
+`MAIL_PASS` fue rotado por el equipo: se generó una nueva contraseña de aplicación de Gmail y se actualizó en `backend/.env` local. La contraseña anterior (`[REDACTADO — clave antigua ya rotada]`) queda inválida en Google, aunque sigue visible en el historial público de git (ver punto pendiente de limpieza de historial más abajo).
 
 ### Pendiente — requiere acción manual del equipo
 1. **Reiniciar el backend** para que tome el nuevo `JWT_SECRET` (obliga a todos los usuarios a volver a loguearse) y el nuevo `MAIL_PASS`.

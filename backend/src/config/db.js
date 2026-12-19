@@ -1,145 +1,75 @@
 import dotenv from "dotenv";
+import pg from "pg";
 
 dotenv.config();
 
 // ======================================
-// CONFIGURACIÓN SQL SERVER
+// CONEXIÓN POSTGRESQL (Neon en producción, PostgreSQL local en desarrollo)
 // ======================================
-// Modo local (por defecto): conexión de Windows (Trusted_Connection) vía
-// ODBC, igual que siempre. Requiere el driver nativo `msnodesqlv8`, que
-// solo funciona en Windows.
-//
-// Modo nube (DB_TRUSTED_CONNECTION=false, ej. Render/Railway sobre
-// Azure SQL Database): usuario/contraseña por TCP con el driver
-// estándar `mssql` (sin dependencias nativas), que sí corre en Linux.
-// El módulo nativo `msnodesqlv8` se importa de forma dinámica y solo en
-// el modo local, para que nunca se intente cargar en un contenedor
-// Linux donde no puede compilarse.
+// Toda la app consulta a través de `query(sql, params)`. Los repositorios
+// escriben los parámetros como @param0, @param1, ... y aquí se traducen al
+// formato de PostgreSQL ($1, $2, ...). Así el SQL de los módulos no depende
+// del driver y cambiar de proveedor solo toca DATABASE_URL.
 
-const modoNube = process.env.DB_TRUSTED_CONNECTION === "false";
-
-const construirConfig = () => {
-  if (modoNube) {
-    return {
-      user: process.env.DB_USER,
-      password: process.env.DB_PASSWORD,
-      server: process.env.DB_HOST,
-      database: process.env.DB_NAME,
-
-      pool: {
-        max: 10,
-        min: 1, // mantiene una conexión viva para evitar el reconnect (TLS) tras inactividad
-        idleTimeoutMillis: 30000,
-      },
-
-      options: {
-        encrypt: true, // obligatorio en Azure SQL Database
-        trustServerCertificate: false,
-        useUTC: false,
-      },
-    };
-  }
-
-  return {
-    connectionString: [
-      "Driver={ODBC Driver 18 for SQL Server}",
-      `Server=${process.env.DB_HOST}`,
-      `Database=${process.env.DB_NAME}`,
-      "Trusted_Connection=Yes",
-      "Encrypt=No",
-      "TrustServerCertificate=Yes",
-    ].join(";"),
-
-    pool: {
-      max: 10,
-      min: 0,
-      idleTimeoutMillis: 30000,
-    },
-
-    options: {
-      trustedConnection: true,
-      useUTC: false,
-    },
-  };
-};
-
-// ======================================
-// POOL DE CONEXIÓN
-// ======================================
+// COUNT/SUM devuelven BIGINT y NUMERIC: se entregan como número, igual que
+// antes con SQL Server (los montos de este sistema caben de sobra en un double).
+pg.types.setTypeParser(pg.types.builtins.INT8, (valor) => Number.parseInt(valor, 10));
+pg.types.setTypeParser(pg.types.builtins.NUMERIC, (valor) => Number.parseFloat(valor));
 
 let pool = null;
 
-// ======================================
-// CONECTAR BASE DE DATOS
-// ======================================
+const crearPool = () => {
+  const connectionString = process.env.DATABASE_URL;
+  if (!connectionString) {
+    throw new Error("DATABASE_URL no está configurada");
+  }
+  const nuevoPool = new pg.Pool({
+    connectionString,
+    max: Number(process.env.DB_POOL_MAX) || 10,
+    idleTimeoutMillis: 30000,
+    connectionTimeoutMillis: 10000,
+  });
+  // Un error en una conexión inactiva (p. ej. Neon la cierra) no debe tumbar
+  // el proceso: el pool la descarta y abre otra en la siguiente consulta.
+  nuevoPool.on("error", (error) => {
+    console.error("Conexión inactiva de PostgreSQL cerrada:", error.message);
+  });
+  return nuevoPool;
+};
 
 export const connectDB = async () => {
+  if (pool) return pool;
+  const nuevoPool = crearPool();
   try {
-    if (pool) {
-      return pool;
-    }
-
-    const sql = modoNube
-      ? (await import("mssql")).default
-      : (await import("mssql/msnodesqlv8.js")).default;
-
-    pool = await sql.connect(construirConfig());
-
-    console.log("✅ SQL Server conectado correctamente");
-    console.log(`📦 Base de datos: ${process.env.DB_NAME}`);
-    console.log(`🖥️ Servidor: ${process.env.DB_HOST}`);
-    console.log(`🌐 Modo: ${modoNube ? "nube (SQL auth)" : "local (Windows)"}`);
-
+    const { rows } = await nuevoPool.query("SELECT current_database() AS base");
+    pool = nuevoPool;
+    console.log(`✅ PostgreSQL conectado (base: ${rows[0].base})`);
     return pool;
   } catch (error) {
-    console.error("❌ Error al conectar con SQL Server:");
-    console.error(error);
-
-    pool = null;
+    await nuevoPool.end().catch(() => {});
+    console.error("❌ Error al conectar con PostgreSQL:", error.message);
     throw error;
   }
 };
 
-// ======================================
-// OBTENER POOL
-// ======================================
-
 export const getPool = async () => {
-  if (!pool) {
-    await connectDB();
-  }
-
+  if (!pool) await connectDB();
   return pool;
 };
 
-// ======================================
-// EJECUTAR CONSULTAS
-// ======================================
+// @param0 -> $1, @param1 -> $2 ... (el mismo @paramN puede repetirse).
+export const traducirParametros = (texto) =>
+  texto.replace(/@param(\d+)\b/g, (_, indice) => `$${Number(indice) + 1}`);
 
-export const query = async (text, params = []) => {
-  const connection = await getPool();
-  const request = connection.request();
-
-  params.forEach((param, index) => {
-    request.input(`param${index}`, param);
-  });
-
-  let parameterizedQuery = text;
-
-  params.forEach((_, index) => {
-    parameterizedQuery = parameterizedQuery.replace(
-      "?",
-      `@param${index}`
-    );
-  });
-
-  const result = await request.query(parameterizedQuery);
-
-  return result.recordset;
+export const query = async (texto, params = []) => {
+  const conexion = await getPool();
+  const resultado = await conexion.query(traducirParametros(texto), params);
+  return resultado.rows;
 };
 
-// ======================================
-// EXPORTACIÓN
-// ======================================
-
-export default pool;
+export const cerrarDB = async () => {
+  if (!pool) return;
+  const actual = pool;
+  pool = null;
+  await actual.end();
+};

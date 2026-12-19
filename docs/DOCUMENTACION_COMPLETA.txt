@@ -5291,7 +5291,7 @@ DB_PASSWORD=TU_CONTRASEÑA_MYSQL
 DB_NAME=wifi_connect
 
 # 🔐 JWT
-JWT_SECRET=clave_super_secreta_wifi_connect_2026_cambiar_en_produccion
+JWT_SECRET=[REDACTADO — clave antigua ya rotada]_cambiar_en_produccion
 JWT_EXPIRES_IN=2h
 
 # 📧 NODEMAILER (opcional por ahora)
@@ -5814,7 +5814,7 @@ DB_PASSWORD=TuContraseñaSQLServer
 DB_NAME=wifi_connect
 
 # 🔐 JWT
-JWT_SECRET=clave_super_secreta_wifi_connect_2026
+JWT_SECRET=[REDACTADO — clave antigua ya rotada]
 JWT_EXPIRES_IN=2h
 
 # 📧 NODEMAILER (opcional)

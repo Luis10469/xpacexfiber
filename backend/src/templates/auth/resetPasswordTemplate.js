@@ -1,4 +1,5 @@
 import baseEmail from "../layouts/baseEmail.js";
+import { escapeHtml } from "../../utils/escapeHtml.js";
 
 const resetPasswordTemplate = ({ nombre, link }) => {
 
@@ -21,7 +22,7 @@ margin-bottom:15px;
 
 Hola
 <span style="color:#2563eb;">
-${nombre}
+${escapeHtml(nombre)}
 </span>
 👋
 

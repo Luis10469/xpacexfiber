@@ -4,7 +4,7 @@ Este documento explica cómo publicar WiFiConnect (SpaceX Fiber) usando:
 
 - **Render** para el backend (Node.js + Express)
 - **Vercel** para el frontend (React + Vite)
-- **Azure SQL Database** como base de datos (ya migrada)
+- **Neon (PostgreSQL)** como base de datos
 
 ---
 
@@ -13,8 +13,9 @@ Este documento explica cómo publicar WiFiConnect (SpaceX Fiber) usando:
 - El repositorio ya tiene `backend/.env` y `frontend/.env` ignorados por Git
   (`.gitignore`). **Ningún secreto se sube al repo** — todas las variables de
   entorno se configuran directamente en los paneles de Render y Vercel.
-- La base de datos ya corre en Azure SQL (`spacexfiber-sql.database.windows.net`,
-  región Central US), así que no requiere migración adicional.
+- La base de datos es PostgreSQL. El esquema completo está en
+  `database/postgres/001_esquema.sql` (el servidor Azure SQL anterior ya no existe;
+  ver `docs/Migracion_PostgreSQL_2026-12-19.md`).
 
 ---
 
@@ -33,28 +34,25 @@ Este documento explica cómo publicar WiFiConnect (SpaceX Fiber) usando:
    |---|---|
    | `PORT` | `4000` (Render igual expone su propio puerto público) |
    | `NODE_ENV` | `production` |
-   | `DB_TRUSTED_CONNECTION` | `false` |
-   | `DB_HOST` | `spacexfiber-sql.database.windows.net` |
-   | `DB_NAME` | `spacexfiber-db` |
-   | `DB_USER` | usuario SQL de Azure |
-   | `DB_PASSWORD` | contraseña SQL de Azure |
+   | `DATABASE_URL` | cadena *pooled* de Neon (`postgresql://...-pooler.../neondb?sslmode=require`) |
    | `JWT_SECRET` | igual que en `.env` local, o uno nuevo para producción |
    | `JWT_EXPIRES_IN` | `2h` |
    | `MAIL_HOST` / `MAIL_PORT` / `MAIL_USER` / `MAIL_PASS` / `MAIL_FROM` | credenciales de Nodemailer |
    | `RATE_LIMIT_WINDOW` / `RATE_LIMIT_MAX` | `15` / `100` |
+   | `AUTH_RATE_LIMIT_WINDOW` / `AUTH_RATE_LIMIT_MAX` | `15` / `10` (login, registro y recuperación) |
+   | `FRONTEND_URL` | **obligatoria**: URL pública del sitio, sin `/` final (enlaces de correo y CORS) |
+   | `TRUST_PROXY` | opcional; por defecto `1` con `NODE_ENV=production` (Render pasa por un proxy) |
 
-4. **Importante — firewall de Azure SQL**: Render usa IPs dinámicas (no fijas
-   salvo plan con IP estática). En Azure SQL → *Networking* → activa
-   **"Allow Azure services and resources to access this server"** solo cubre
-   servicios de Azure, no Render. Como Render no es un servicio Azure, la
-   opción real es:
-   - Agregar una regla de firewall con el rango de IPs salientes de Render
-     (Render las publica en su dashboard, `Settings → Outbound IPs`), o
-   - Usar un plan de Render con IP estática y agregar esa IP puntual al
-     firewall de Azure SQL.
-
-   Sin este paso, el backend en Render no podrá conectarse a la base de datos
-   (`❌ Error al conectar con SQL Server`).
+4. **Base de datos en Neon (PostgreSQL)**:
+   - En Neon, crear un proyecto y copiar la cadena de conexión **pooled**
+     (host con `-pooler`, termina en `?sslmode=require`). Esa cadena va en
+     `DATABASE_URL` de Render.
+   - Cargar el esquema una sola vez, desde `backend/` en el PC:
+     `DATABASE_URL="<cadena de Neon>" npm run db:esquema`
+     (se niega si la base ya tiene tablas).
+   - Crear el primer administrador (la contraseña no queda en ningún archivo):
+     `DATABASE_URL="<cadena>" ADMIN_NOMBRE="..." ADMIN_CORREO="..." ADMIN_CLAVE="..." npm run crear-admin`
+   - Neon no necesita reglas de firewall para Render.
 
 5. Al desplegar, Render entrega una URL pública tipo
    `https://spacexfiber-backend.onrender.com`. Verifica que responda:
@@ -77,7 +75,7 @@ Este documento explica cómo publicar WiFiConnect (SpaceX Fiber) usando:
    | `VITE_API_URL` | `https://spacexfiber-backend.onrender.com/api` (la URL de Render del paso anterior) |
 
    El frontend ya está preparado para esto —
-   `frontend/src/services/api.js` usa
+   `frontend/src/shared/services/api.js` usa
    `import.meta.env.VITE_API_URL || 'http://localhost:4000/api'`,
    así que en local sigue apuntando a `localhost` sin tocar nada.
 
@@ -103,14 +101,18 @@ directamente (o recargada con F5) da 404.
 
 ## 3. CORS
 
-El backend usa `app.use(cors())` sin restricciones (`backend/src/app.js`), por
-lo que acepta peticiones desde cualquier origen, incluyendo el dominio de
-Vercel, sin configuración adicional. Si más adelante se quiere restringir a
-un dominio específico por seguridad, cambiar a:
+`backend/src/app.js` permite los orígenes de desarrollo y los dominios de
+Render/Vercel enumerados en `allowedOrigins`. Si cambia el dominio público,
+actualizar esa lista. Las peticiones con un `Origin` distinto son rechazadas.
 
-```js
-app.use(cors({ origin: "https://spacexfiber.vercel.app" }));
-```
+El contrato de la API se mantiene en `/api`; su registro central está en
+`backend/src/routes/index.js` y cada módulo define sus rutas en
+`backend/src/modules/<modulo>/<modulo>.routes.js`.
+
+**Retención existente:** `server.js` inicia un trabajo que borra mensajes con
+más de siete días, incluidos los de tickets abiertos. Revisar la base destino
+antes de iniciar el servicio. La reorganización de arquitectura no cambió esa
+política ni implica que se haya realizado un despliegue.
 
 ---
 

@@ -1,21 +1,22 @@
 import express from 'express';
 import cors from 'cors';
+import helmet from 'helmet';
 import dotenv from 'dotenv';
-import authRoutes from './routes/auth.routes.js';
-import clientesRoutes from './routes/clientes.routes.js';
-import planesRoutes from './routes/planes.routes.js';
-import ticketsRoutes from './routes/tickets.routes.js';
-import usuariosRoutes from './routes/usuarios.routes.js';
-import dashboardRoutes from './routes/dashboard.routes.js';
-import zonasRoutes from "./routes/zonas.routes.js";
-import loginLogsRoutes from "./routes/loginLogs.routes.js";
-import noticiasRoutes from "./routes/noticias.routes.js";
-import reportesRoutes from "./routes/reportes.routes.js";
-import facturasRoutes from "./routes/facturas.routes.js";
+import apiRoutes from './routes/index.js';
 
 dotenv.config();
 
 const app = express();
+
+// En Render la petición llega a través de un proxy: sin esto, el límite de
+// intentos vería a todos los usuarios como una sola IP (la del proxy).
+// Se puede ajustar con TRUST_PROXY; en local queda apagado.
+const trustProxy = process.env.TRUST_PROXY ?? (process.env.NODE_ENV === 'production' ? '1' : '0');
+app.set('trust proxy', Number(trustProxy));
+
+// Cabeceras de seguridad HTTP. La API responde JSON a un frontend en otro
+// dominio, por eso se permite que sus respuestas se lean desde otro origen.
+app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
 
 // Dominios permitidos para hacer peticiones al backend
 const allowedOrigins = [
@@ -23,6 +24,11 @@ const allowedOrigins = [
   'https://xpacexfiber-frontend.onrender.com',   // frontend en producción (Render)
   'https://xpacexfiber.vercel.app',              // frontend en Vercel, si se usa ese despliegue
 ];
+
+// Dominio definitivo del sitio: basta con ponerlo en FRONTEND_URL.
+if (process.env.FRONTEND_URL) {
+  allowedOrigins.push(process.env.FRONTEND_URL.trim().replace(/\/+$/, ''));
+}
 
 app.use(cors({
   origin: function (origin, callback) {
@@ -36,21 +42,10 @@ app.use(cors({
   credentials: true,
 }));
 
-app.use(express.json());
+app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true }));
 
-// Rutas
-app.use('/api/dashboard', dashboardRoutes);
-app.use('/api/auth', authRoutes);
-app.use('/api/clientes', clientesRoutes);
-app.use('/api/planes', planesRoutes);
-app.use('/api/tickets', ticketsRoutes);
-app.use('/api/usuarios', usuariosRoutes);
-app.use("/api/zonas", zonasRoutes);
-app.use("/api/login-logs", loginLogsRoutes);
-app.use("/api/noticias", noticiasRoutes);
-app.use("/api/reportes", reportesRoutes);
-app.use("/api/facturas", facturasRoutes);
+app.use('/api', apiRoutes);
 
 // Ruta raíz
 app.get('/', (req, res) => {
