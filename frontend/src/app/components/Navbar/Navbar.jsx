@@ -1,249 +1,113 @@
-import { useState } from "react";
-import { Link } from "react-router-dom";
-import { useAuth } from "../../../features/auth/context/AuthContext.jsx";
-import { Menu, X } from "lucide-react";
+import { useState } from 'react';
+import { Link, NavLink } from 'react-router-dom';
+import { Menu, X, Moon, Sun } from 'lucide-react';
+import { useAuth } from '../../../features/auth/context/AuthContext.jsx';
+import Marca from '../../../shared/components/Marca/Marca.jsx';
+import useTema from '../../../shared/hooks/useTema.js';
+
+const enlaces = [
+  { to: '/planes', texto: 'Planes' },
+  { to: '/cobertura', texto: 'Cobertura' },
+  { to: '/contacto', texto: 'Contacto' },
+];
+
+const claseEnlace = ({ isActive }) =>
+  `text-sm transition-colors ${isActive ? 'text-texto' : 'text-suave hover:text-texto'}`;
+
+const BotonTema = ({ tema, alternar }) => (
+  <button
+    type="button"
+    onClick={alternar}
+    aria-label={tema === 'oscuro' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
+    className="w-9 h-9 rounded-full border border-linea flex items-center justify-center text-suave hover:text-texto transition-colors"
+  >
+    {tema === 'oscuro' ? <Sun size={16} /> : <Moon size={16} />}
+  </button>
+);
 
 const Navbar = () => {
-
   const { user, logout } = useAuth();
+  const { tema, alternar } = useTema();
   const [menuAbierto, setMenuAbierto] = useState(false);
+  const cerrar = () => setMenuAbierto(false);
+  const panel = user?.rol === 'admin' ? '/admin' : '/cliente';
 
   return (
-
-    <nav className="
-      fixed
-      top-0
-      left-0
-      right-0
-      z-50
-      bg-blue-600
-      shadow-xl
-      border-b
-      border-blue-500
-    ">
-
-        <div className="
-          max-w-7xl
-          mx-auto
-          px-4
-          py-4
-          flex
-          items-center
-          justify-between
-        ">
-
-        {/* Logo */}
-
-        <Link
-          to="/"
-          className="
-            flex
-            items-center
-            gap-3
-            text-3xl
-            font-bold
-            text-white
-          "
-        >
-          <span>📡</span>
-
-          <span>SpaceX Fiber</span>
-
+    <header className="sticky top-0 z-50 bg-fondo border-b border-linea">
+      <div className="max-w-6xl mx-auto px-5 h-16 flex items-center justify-between">
+        <Link to="/" aria-label="SPEFIBER, inicio">
+          <Marca />
         </Link>
 
-        {/* Menú */}
-
-        <div className="hidden md:flex items-center gap-6">
-
-          <Link
-            to="/cobertura"
-            className="hover:text-blue-200 transition"
-          >
-            Cobertura
-          </Link>
-
-          <Link
-            to="/planes"
-            className="hover:text-blue-200 transition"
-          >
-            Planes
-          </Link>
-
-          <Link
-            to="/contacto"
-            className="hover:text-blue-200 transition"
-          >
-            Contacto
-          </Link>
-
+        <nav className="hidden md:flex items-center gap-7">
+          {enlaces.map((e) => (
+            <NavLink key={e.to} to={e.to} className={claseEnlace}>
+              {e.texto}
+            </NavLink>
+          ))}
+          <BotonTema tema={tema} alternar={alternar} />
           {user ? (
-
             <>
-
-              <Link
-                to={user.rol === "admin" ? "/admin" : "/cliente"}
-                className="
-                  font-semibold
-                  hover:text-blue-200
-                "
-              >
-                👤 {user.nombre}
+              <Link to={panel} className="text-sm font-semibold text-texto hover:text-acento transition-colors">
+                Mi panel
               </Link>
-
-              <button
-                onClick={logout}
-                className="
-                  bg-red-600
-                  hover:bg-red-700
-                  px-5
-                  py-2
-                  rounded-xl
-                  transition
-                "
-              >
+              <button type="button" onClick={logout} className="text-sm text-suave hover:text-texto transition-colors">
                 Salir
               </button>
-
             </>
-
           ) : (
-
             <Link
               to="/login"
-              className="
-                bg-slate-900
-                hover:bg-slate-800
-                px-6
-                py-3
-                rounded-xl
-                font-semibold
-                transition
-              "
+              className="text-sm font-semibold bg-acento text-sobre-acento hover:bg-acento-fuerte px-4 py-2 rounded-full transition-colors"
             >
               Ingresar
             </Link>
-
           )}
+        </nav>
 
-        </div>
-        <button
-          onClick={() => setMenuAbierto(true)}
-            className="
-              md:hidden
-              text-3xl
-              font-bold
-              text-white
-            "
-          >
-            <Menu size={32} />
+        <div className="flex md:hidden items-center gap-3">
+          <BotonTema tema={tema} alternar={alternar} />
+          <button type="button" onClick={() => setMenuAbierto(true)} aria-label="Abrir menú" className="text-texto">
+            <Menu size={26} />
           </button>
-
+        </div>
       </div>
-{menuAbierto && (
 
-<div className="fixed inset-0 z-50">
-
-  <div
-    className="absolute inset-0 bg-black/60"
-    onClick={() => setMenuAbierto(false)}
-  />
-
-    <div
-        className="
-          absolute
-          right-0
-          top-0
-          h-full
-          w-80 max-w-[85vw]
-          bg-slate-900
-          p-8
-          shadow-2xl
-          flex
-          flex-col
-          gap-6
-          animate-slideIn
-        "
-      >
-
-      <button
-        onClick={() => setMenuAbierto(false)}
-        className="self-end text-white"
-      >
-        <X size={30} />
-      </button>
-
-    <Link
-      to="/cobertura"
-      onClick={() => setMenuAbierto(false)}
-    >
-      📍 Cobertura
-    </Link>
-
-    <Link
-      to="/planes"
-      onClick={() => setMenuAbierto(false)}
-    >
-      📡 Planes
-    </Link>
-
-    <Link
-      to="/contacto"
-      onClick={() => setMenuAbierto(false)}
-    >
-      ✉️ Contacto
-    </Link>
-
-    {user ? (
-
-      <>
-        <Link
-          to={user.rol === "admin" ? "/admin" : "/cliente"}
-          onClick={() => setMenuAbierto(false)}
-        >
-          👤 Mi Panel
-        </Link>
-
-        <button
-          onClick={() => {
-            logout();
-            setMenuAbierto(false);
-          }}
-          className="
-            bg-red-600
-            py-3
-            rounded-xl
-          "
-        >
-          Cerrar sesión
-        </button>
-      </>
-
-    ) : (
-
-      <Link
-        to="/login"
-        onClick={() => setMenuAbierto(false)}
-        className="
-          bg-blue-600
-          py-3
-          rounded-xl
-          text-center
-        "
-      >
-        Ingresar
-      </Link>
-
-    )}
-
-  </div>
-
-</div>
-
-)}
-    </nav>
-
+      {menuAbierto && (
+        <div className="fixed inset-0 z-50 md:hidden">
+          <div className="absolute inset-0 bg-black/40" onClick={cerrar} />
+          <div className="absolute right-0 top-0 h-full w-72 max-w-[85vw] bg-superficie border-l border-linea p-6 flex flex-col gap-5 animate-slideIn">
+            <button type="button" onClick={cerrar} aria-label="Cerrar menú" className="self-end text-suave">
+              <X size={24} />
+            </button>
+            {enlaces.map((e) => (
+              <NavLink key={e.to} to={e.to} onClick={cerrar} className={claseEnlace}>
+                <span className="text-base">{e.texto}</span>
+              </NavLink>
+            ))}
+            <div className="border-t border-linea pt-5 flex flex-col gap-4">
+              {user ? (
+                <>
+                  <Link to={panel} onClick={cerrar} className="font-semibold text-texto">Mi panel</Link>
+                  <button type="button" onClick={() => { logout(); cerrar(); }} className="text-left text-suave">
+                    Cerrar sesión
+                  </button>
+                </>
+              ) : (
+                <Link
+                  to="/login"
+                  onClick={cerrar}
+                  className="text-center font-semibold bg-acento text-sobre-acento py-2.5 rounded-full"
+                >
+                  Ingresar
+                </Link>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </header>
   );
-
 };
 
 export default Navbar;

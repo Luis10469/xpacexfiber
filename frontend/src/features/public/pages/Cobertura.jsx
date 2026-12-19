@@ -1,9 +1,12 @@
 import { useEffect, useState } from "react";
+import { useLocation } from "react-router-dom";
 import api from "../../../shared/services/api.js";
 
 const Cobertura = () => {
 
-  const [busqueda, setBusqueda] = useState("");
+  const location = useLocation();
+
+  const [busqueda, setBusqueda] = useState(location.state?.busqueda || "");
 
   const [zonas, setZonas] = useState([]);
 

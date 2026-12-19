@@ -6,6 +6,31 @@
   box-sizing: border-box;
 }
 
+/* Paleta SPEFIBER. Claro: crema y verde. Oscuro: carbón cálido. */
+:root {
+  --fondo: #f5f1e8;
+  --superficie: #ffffff;
+  --texto: #1e2a24;
+  --suave: #4c5a52;
+  --tenue: #7d877f;
+  --linea: #e0d9c8;
+  --acento: #1f6b4f;
+  --acento-fuerte: #18573f;
+  --sobre-acento: #ffffff;
+}
+
+.dark {
+  --fondo: #1a1815;
+  --superficie: #221f1b;
+  --texto: #efe9dc;
+  --suave: #b8b1a3;
+  --tenue: #857f73;
+  --linea: #2f2b25;
+  --acento: #5fb38f;
+  --acento-fuerte: #74c4a1;
+  --sobre-acento: #121110;
+}
+
 body {
   margin: 0;
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
@@ -14,22 +39,22 @@ body {
   overflow-x: hidden;
 }
 
-/* Scrollbar personalizado */
+/* Barra de desplazamiento con los colores del modo */
 ::-webkit-scrollbar {
   width: 10px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #0a0a0a;
+  background: var(--fondo);
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #2563eb;
+  background: var(--linea);
   border-radius: 5px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #1e40af;
+  background: var(--tenue);
 }
 @keyframes slideIn {
   from {
