@@ -1,51 +1,34 @@
-const Footer = () => {
-  return (
-    <footer className="bg-black/60 backdrop-blur-md text-white mt-auto border-t border-white/10">
-      <div className="container mx-auto px-4 py-8 text-center">
-        <h3 className="text-2xl font-bold mb-2 flex items-center justify-center gap-2">
-          <span className="text-3xl">📡</span> SpaceX Fiber © 2026
-        </h3>
-        <p className="text-gray-300 mb-4">Internet de alta velocidad para tu hogar y empresa</p>
-       <div className="flex justify-center items-center gap-6 mb-6">
+import { Link } from 'react-router-dom';
+import Marca from '../Marca/Marca.jsx';
 
-  {/* Facebook */}
-  <a
-    href="https://www.facebook.com/TU_PAGINA"
-    target="_blank"
-    rel="noopener noreferrer"
-    className="hover:text-blue-400 transition text-lg"
-  >
-    Facebook
-  </a>
+const enlaces = [
+  { to: '/planes', texto: 'Planes' },
+  { to: '/cobertura', texto: 'Cobertura' },
+  { to: '/faq', texto: 'Preguntas frecuentes' },
+  { to: '/contacto', texto: 'Contacto' },
+];
 
-  {/* Instagram */}
-  <a
-    href="https://www.instagram.com/TU_USUARIO"
-    target="_blank"
-    rel="noopener noreferrer"
-    className="hover:text-pink-400 transition text-lg"
-  >
-    Instagram
-  </a>
-
-  {/* WhatsApp */}
-  <a
-    href="https://wa.me/573001234567"
-    target="_blank"
-    rel="noopener noreferrer"
-    className="hover:text-green-400 transition text-lg"
-  >
-    WhatsApp
-  </a>
-
-</div>
-        
-        <p className="text-slate-400 text-sm">
-          Todos los derechos reservados
-        </p>
+// Las redes sociales y el WhatsApp se agregan cuando existan los reales;
+// no se muestran enlaces de relleno.
+const Footer = () => (
+  <footer className="mt-auto border-t border-linea">
+    <div className="max-w-6xl mx-auto px-5 py-10 flex flex-col md:flex-row md:items-start md:justify-between gap-8">
+      <div>
+        <Marca />
+        <p className="text-sm text-suave mt-3 max-w-xs">Internet por fibra óptica para hogares y negocios.</p>
       </div>
-    </footer>
-  );
-};
+      <nav className="grid grid-cols-2 gap-x-10 gap-y-2 text-sm">
+        {enlaces.map((e) => (
+          <Link key={e.to} to={e.to} className="text-suave hover:text-texto transition-colors">
+            {e.texto}
+          </Link>
+        ))}
+      </nav>
+    </div>
+    <div className="max-w-6xl mx-auto px-5 pb-8 text-xs text-tenue">
+      © {new Date().getFullYear()} SPEFIBER
+    </div>
+  </footer>
+);
 
 export default Footer;

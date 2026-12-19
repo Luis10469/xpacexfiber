@@ -1,9 +1,12 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import toast from 'react-hot-toast';
+import { Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
 import api from '../../../shared/services/api.js';
-import toast from 'react-hot-toast';
-import { FaEye, FaEyeSlash } from 'react-icons/fa';
+
+const campo =
+  'w-full px-4 py-3 bg-superficie border border-linea rounded-lg text-texto placeholder:text-tenue focus:outline-none focus:border-acento transition-colors';
 
 const Login = () => {
   const [form, setForm] = useState({ correo: '', contraseña: '' });
@@ -17,126 +20,76 @@ const Login = () => {
     setLoading(true);
     try {
       const { data } = await api.post('/auth/login', form);
-      console.log("Respuesta del login:", data);
       login(data.user, data.token);
-      toast.success('¡Bienvenido!');
       navigate(data.user.rol === 'admin' ? '/admin' : '/cliente');
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Error al iniciar sesión');
+      toast.error(err.response?.data?.message || 'No pudimos iniciar sesión. Intenta de nuevo.');
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="min-h-[80vh] flex items-center justify-center px-4">
-      <div className="max-w-md w-full bg-slate-800/10 backdrop-blur-md p-8 rounded-2xl border border-white/20 shadow-2xl">
-        <h2 className="text-3xl font-bold text-center text-white mb-2">
-          🔐 Iniciar Sesión
-        </h2>
-        <p className="text-center text-gray-300 mb-6">Accede a tu cuenta Spacex-fiber</p>
-        
-        <form onSubmit={handleSubmit} className="space-y-4">
+    <div className="max-w-6xl mx-auto px-5 py-16 md:py-24 flex justify-center">
+      <div className="w-full max-w-sm">
+        <h1 className="font-titulo text-4xl">Ingresar</h1>
+        <p className="text-suave mt-2 mb-8">Consulta tu servicio, tus facturas y tus solicitudes.</p>
+
+        <form onSubmit={handleSubmit} className="space-y-5">
           <div>
-            <label className="block text-white font-semibold mb-2">Correo</label>
-            <input 
-              type="email" 
+            <label htmlFor="correo" className="block text-sm font-semibold mb-1.5">Correo</label>
+            <input
+              id="correo"
+              type="email"
+              autoComplete="email"
               value={form.correo}
-              onChange={(e) => setForm({...form, correo: e.target.value})}
+              onChange={(e) => setForm({ ...form, correo: e.target.value })}
               placeholder="tu@correo.com"
-              required 
-              className="w-full px-4 py-3 bg-slate-800/20 border-2 border-white/30 rounded-lg focus:outline-none focus:border-blue-400 text-white placeholder-gray-300 transition"
+              required
+              className={campo}
             />
           </div>
-          
-         <div>
 
-  <label className="block text-white font-semibold mb-2">
-    Contraseña
-  </label>
-
-  <div className="relative">
-
-    <input
-      type={mostrarPassword ? "text" : "password"}
-      value={form.contraseña}
-      onChange={(e) =>
-        setForm({
-          ...form,
-          contraseña: e.target.value
-        })
-      }
-      placeholder="Ingresa tu contraseña"
-      required
-      className="
-        w-full
-        px-4
-        py-3
-        pr-12
-        bg-slate-800/20
-        border-2
-        border-white/30
-        rounded-lg
-        focus:outline-none
-        focus:border-blue-400
-        text-white
-        placeholder-gray-400
-        transition
-      "
-    />
-
-    <button
-      type="button"
-      onClick={() =>
-        setMostrarPassword(!mostrarPassword)
-      }
-      className="
-        absolute
-        right-4
-        top-1/2
-        -translate-y-1/2
-        text-gray-400
-        hover:text-blue-400
-        transition
-      "
-    >
-
-      {mostrarPassword ? (
-        <FaEyeSlash size={20} />
-      ) : (
-        <FaEye size={20} />
-      )}
-
-    </button>
-
-  </div>
-
-</div>
-
-         <div className="flex justify-end mt-2">
-              <Link
-                to="/forgot-password"
-                className="text-sm text-blue-400 hover:text-blue-300 hover:underline transition"
-                >
-                ¿Olvidaste tu contraseña?
+          <div>
+            <div className="flex items-baseline justify-between mb-1.5">
+              <label htmlFor="clave" className="text-sm font-semibold">Contraseña</label>
+              <Link to="/forgot-password" className="text-sm text-acento hover:text-acento-fuerte">
+                ¿La olvidaste?
               </Link>
+            </div>
+            <div className="relative">
+              <input
+                id="clave"
+                type={mostrarPassword ? 'text' : 'password'}
+                autoComplete="current-password"
+                value={form.contraseña}
+                onChange={(e) => setForm({ ...form, contraseña: e.target.value })}
+                required
+                className={`${campo} pr-12`}
+              />
+              <button
+                type="button"
+                onClick={() => setMostrarPassword(!mostrarPassword)}
+                aria-label={mostrarPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-tenue hover:text-texto transition-colors"
+              >
+                {mostrarPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+              </button>
+            </div>
           </div>
 
-            <button
-                type="submit"
-                disabled={loading}
-                className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-lg transition disabled:opacity-50 shadow-lg mt-6"
-              >
-                {loading ? 'Cargando...' : 'Ingresar'}
-             </button>
+          <button
+            type="submit"
+            disabled={loading}
+            className="w-full bg-acento text-sobre-acento hover:bg-acento-fuerte font-semibold py-3 rounded-full transition-colors disabled:opacity-60"
+          >
+            {loading ? 'Ingresando…' : 'Ingresar'}
+          </button>
         </form>
 
-        <p className="text-center text-gray-300 mt-6">
-          ¿No tienes cuenta?{' '}
-           <Link
-            to="/registro"
-            className="text-blue-400 hover:underline font-semibold"
-          >
+        <p className="text-sm text-suave mt-8 pt-6 border-t border-linea">
+          ¿Aún no tienes cuenta?{' '}
+          <Link to="/registro" className="text-acento font-semibold hover:text-acento-fuerte">
             Regístrate
           </Link>
         </p>

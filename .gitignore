@@ -9,3 +9,6 @@ coverage/
 .architecture-*/
 *.log
 ~$*
+
+# Bocetos de diseño (servidor local de brainstorming)
+.superpowers/
