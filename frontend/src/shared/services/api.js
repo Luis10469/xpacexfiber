@@ -17,4 +17,23 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+// Si una petición con sesión recibe 401 (token vencido, cuenta desactivada o
+// clave del servidor cambiada), se cierra la sesión local y se vuelve al login.
+// Las rutas de /auth (login con contraseña mala, etc.) no cuentan.
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    const llevabaSesion = Boolean(error.config?.headers?.Authorization);
+    const esAuth = (error.config?.url || '').startsWith('/auth/');
+    if (error.response?.status === 401 && llevabaSesion && !esAuth) {
+      localStorage.removeItem('token');
+      localStorage.removeItem('user');
+      if (window.location.pathname !== '/login') {
+        window.location.assign('/login');
+      }
+    }
+    return Promise.reject(error);
+  }
+);
+
 export default api;
