@@ -476,3 +476,31 @@ test('el resumen del administrador trae lo pendiente en una sola consulta', asyn
     tickets_abiertos: 2, facturas_pendientes: 5, monto_pendiente: 400000, facturas_vencidas: 1, monto_vencido: 80000,
   });
 });
+
+test('una zona sin nombre se rechaza antes de escribir', async () => {
+  const r = await request('/api/zonas', { rol: 'admin', method: 'POST', body: { nombre: '  ', descripcion: 'x' } });
+  assert.equal(r.status, 400);
+  assert.equal(consultas.length, 0);
+});
+
+test('una zona nueva se guarda limpia y activa por defecto', async () => {
+  respuestas = [[]];
+  const r = await request('/api/zonas', { rol: 'admin', method: 'POST', body: { nombre: '  San José ', descripcion: '' } });
+  assert.equal(r.status, 201);
+  assert.deepEqual(consultas[0].params, ['San José', null, true]);
+});
+
+test('no se borra una zona con clientes: responde 409 y no ejecuta el DELETE', async () => {
+  respuestas = [[{ total: 2 }]];
+  const r = await request('/api/zonas/5', { rol: 'admin', method: 'DELETE' });
+  assert.equal(r.status, 409);
+  assert.match(r.body.message, /clientes/);
+  assert.ok(consultas.every(({ sql }) => !/DELETE/.test(sql)));
+});
+
+test('una zona sin clientes sí se puede borrar', async () => {
+  respuestas = [[{ total: 0 }], []];
+  const r = await request('/api/zonas/5', { rol: 'admin', method: 'DELETE' });
+  assert.equal(r.status, 200);
+  assert.match(consultas[1].sql, /DELETE FROM zonas/);
+});
