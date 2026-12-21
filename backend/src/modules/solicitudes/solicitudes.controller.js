@@ -1,13 +1,5 @@
 import * as service from './solicitudes.service.js';
-import { AppError } from '../../errors/AppError.js';
-
-// Los errores inesperados se registran en el servidor; al público solo le
-// llega un mensaje genérico, sin detalles internos.
-const responderError = (res, error, mensaje) => {
-  if (error instanceof AppError) return res.status(error.status).json(error.payload);
-  console.error(mensaje, error);
-  return res.status(500).json({ message: mensaje });
-};
+import { responderError } from '../../errors/responderError.js';
 
 export const crearSolicitud = async (req, res) => {
   try {

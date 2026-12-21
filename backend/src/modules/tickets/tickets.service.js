@@ -1,4 +1,5 @@
 import * as repository from './tickets.repository.js';
+import { AppError } from '../../errors/AppError.js';
 export const obtenerTickets = (filtros = {}, usuario) => repository.obtenerTickets(filtros, usuario);
 export const crearTicket = async (usuarioId, datos) => {
   const {
@@ -8,14 +9,14 @@ export const crearTicket = async (usuarioId, datos) => {
     prioridad = "Media"
   } = datos;
   if (!asunto?.trim()) {
-    throw new Error("El asunto es obligatorio.");
+    throw new AppError(400, "Escribe el asunto.");
   }
   if (!descripcion?.trim()) {
-    throw new Error("La descripción es obligatoria.");
+    throw new AppError(400, "Cuéntanos qué pasa en la descripción.");
   }
   const cliente = await repository.buscarClientePorUsuario(usuarioId);
   if (!cliente.length) {
-    throw new Error("Cliente no encontrado.");
+    throw new AppError(403, "Tu cuenta todavía no tiene un servicio registrado.");
   }
   const resultado = await repository.insertar(cliente, asunto, descripcion, categoria, prioridad);
   const ticketId = resultado[0]?.id;
@@ -45,7 +46,7 @@ export const actualizarTicket = async (id, usuarioId, datos) => {
     rol: "admin"
   });
   if (!ticket) {
-    throw new Error("Ticket no encontrado.");
+    throw new AppError(404, "Ticket no encontrado.");
   }
   const estado = datos.estado ?? ticket.estado;
   const prioridad = datos.prioridad ?? ticket.prioridad;
@@ -53,7 +54,7 @@ export const actualizarTicket = async (id, usuarioId, datos) => {
   const estadosValidos = ["Pendiente", "En proceso", "Respondido", "Resuelto", "Cerrado"];
   const prioridadesValidas = ["Baja", "Media", "Alta"];
   if (!estadosValidos.includes(estado) || !prioridadesValidas.includes(prioridad)) {
-    throw new Error("El estado o la prioridad no son válidos.");
+    throw new AppError(400, "El estado o la prioridad no son válidos.");
   }
   await repository.actualizar(estado, prioridad, tecnicoId, id);
   await repository.registrarActualizacion(id, usuarioId, estado, prioridad);
@@ -64,7 +65,7 @@ export const eliminarTicket = async (id, usuarioId) => {
     rol: "admin"
   });
   if (!ticket) {
-    throw new Error("Ticket no encontrado.");
+    throw new AppError(404, "Ticket no encontrado.");
   }
   await repository.eliminarMensajes(id);
   await repository.eliminarHistorial(id);
@@ -74,21 +75,21 @@ export const eliminarTicket = async (id, usuarioId) => {
 export const obtenerMensajes = async (ticketId, usuario) => {
   const ticket = await obtenerTicketPorId(ticketId, usuario);
   if (!ticket) {
-    throw new Error("No tienes acceso a este ticket.");
+    throw new AppError(404, "Ticket no encontrado.");
   }
   return await repository.listarMensajes(ticketId);
 };
 export const crearMensaje = async (ticketId, usuario, datos) => {
   const mensaje = datos.mensaje?.trim();
   if (!mensaje) {
-    throw new Error("El mensaje no puede estar vacío.");
+    throw new AppError(400, "El mensaje no puede estar vacío.");
   }
   const ticket = await obtenerTicketPorId(ticketId, usuario);
   if (!ticket) {
-    throw new Error("Ticket no encontrado.");
+    throw new AppError(404, "Ticket no encontrado.");
   }
   if (usuario.rol === "cliente" && ticket.estado === "Cerrado") {
-    throw new Error("No puedes responder un ticket cerrado.");
+    throw new AppError(409, "Este ticket ya está cerrado. Si el problema sigue, abre uno nuevo.");
   }
   const operaciones = [repository.insertarMensaje(ticketId, usuario, mensaje), repository.registrarMensaje(ticketId, usuario)];
   if (usuario.rol === "cliente" && ticket.estado === "Respondido") {
@@ -103,7 +104,7 @@ export const crearMensaje = async (ticketId, usuario, datos) => {
 export const obtenerHistorial = async (ticketId, usuario) => {
   const ticket = await obtenerTicketPorId(ticketId, usuario);
   if (!ticket) {
-    throw new Error("No tienes acceso a este ticket.");
+    throw new AppError(404, "Ticket no encontrado.");
   }
   return await repository.listarHistorial(ticketId);
 };

@@ -1,16 +1,11 @@
 import * as service from './clientes.service.js';
-import { AppError } from '../../errors/AppError.js';
+import { responderError } from '../../errors/responderError.js';
 export const getClientes = async (req, res) => {
   try {
     const resultado = await service.getClientes();
     return res.status(200).json(resultado);
   } catch (error) {
-    if (error instanceof AppError) return res.status(error.status).json(error.payload);
-    console.error(error);
-    res.status(500).json({
-      message: "Error al obtener clientes",
-      error: error.message
-    });
+    return responderError(res, error, "Error al obtener clientes");
   }
 };
 export const getClienteById = async (req, res) => {
@@ -18,11 +13,7 @@ export const getClienteById = async (req, res) => {
     const resultado = await service.getClienteById(req.params.id, req.user);
     return res.status(200).json(resultado);
   } catch (error) {
-    if (error instanceof AppError) return res.status(error.status).json(error.payload);
-    console.error(error);
-    res.status(500).json({
-      message: error.message
-    });
+    return responderError(res, error);
   }
 };
 export const getMiServicio = async (req, res) => {
@@ -30,11 +21,7 @@ export const getMiServicio = async (req, res) => {
     const resultado = await service.getMiServicio(req.user);
     return res.status(200).json(resultado);
   } catch (error) {
-    if (error instanceof AppError) return res.status(error.status).json(error.payload);
-    console.error(error);
-    res.status(500).json({
-      message: error.message
-    });
+    return responderError(res, error);
   }
 };
 export const createCliente = async (req, res) => {
@@ -42,12 +29,7 @@ export const createCliente = async (req, res) => {
     const resultado = await service.createCliente(req.body);
     return res.status(201).json(resultado);
   } catch (error) {
-    if (error instanceof AppError) return res.status(error.status).json(error.payload);
-    console.error(error);
-    res.status(500).json({
-      message: "Error al crear cliente",
-      error: error.message
-    });
+    return responderError(res, error, "Error al crear cliente");
   }
 };
 export const updateCliente = async (req, res) => {
@@ -55,12 +37,7 @@ export const updateCliente = async (req, res) => {
     const resultado = await service.updateCliente(req.params.id, req.body);
     return res.status(200).json(resultado);
   } catch (error) {
-    if (error instanceof AppError) return res.status(error.status).json(error.payload);
-    console.error(error);
-    res.status(500).json({
-      message: "Error al actualizar cliente",
-      error: error.message
-    });
+    return responderError(res, error, "Error al actualizar cliente");
   }
 };
 export const deleteCliente = async (req, res) => {
@@ -68,12 +45,7 @@ export const deleteCliente = async (req, res) => {
     const resultado = await service.deleteCliente(req.params.id);
     return res.status(200).json(resultado);
   } catch (error) {
-    if (error instanceof AppError) return res.status(error.status).json(error.payload);
-    console.error(error);
-    res.status(500).json({
-      message: "Error al suspender cliente",
-      error: error.message
-    });
+    return responderError(res, error, "Error al suspender cliente");
   }
 };
 export const actualizarFechaInstalacion = async (req, res) => {
@@ -81,10 +53,6 @@ export const actualizarFechaInstalacion = async (req, res) => {
     const resultado = await service.actualizarFechaInstalacion(req.params.id, req.body, req.user);
     return res.status(200).json(resultado);
   } catch (error) {
-    if (error instanceof AppError) return res.status(error.status).json(error.payload);
-    console.error(error);
-    res.status(500).json({
-      message: error.message
-    });
+    return responderError(res, error);
   }
 };

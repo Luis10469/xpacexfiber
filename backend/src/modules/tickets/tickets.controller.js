@@ -1,4 +1,5 @@
 import { obtenerTickets, obtenerDashboard, obtenerTicketPorId, crearTicket, actualizarTicket, eliminarTicket, obtenerMensajes, crearMensaje, obtenerHistorial, obtenerTecnicos } from "./tickets.service.js";
+import { responderError } from '../../errors/responderError.js';
 export const getTickets = async (req, res) => {
   try {
     const tickets = await obtenerTickets(req.query, req.user);
@@ -7,12 +8,7 @@ export const getTickets = async (req, res) => {
       tickets
     });
   } catch (error) {
-    console.error(error);
-    res.status(500).json({
-      ok: false,
-      message: "Error al obtener los tickets",
-      error: error.message
-    });
+    return responderError(res, error, "Error al obtener los tickets");
   }
 };
 export const getTicketById = async (req, res) => {
@@ -32,11 +28,7 @@ export const getTicketById = async (req, res) => {
       ticket
     });
   } catch (error) {
-    console.error(error);
-    res.status(500).json({
-      ok: false,
-      message: error.message
-    });
+    return responderError(res, error);
   }
 };
 export const createTicket = async (req, res) => {
@@ -48,12 +40,7 @@ export const createTicket = async (req, res) => {
       ticketId
     });
   } catch (error) {
-    console.error(error);
-    res.status(500).json({
-      ok: false,
-      message: "Error al crear el ticket",
-      error: error.message
-    });
+    return responderError(res, error, "Error al crear el ticket");
   }
 };
 export const updateTicket = async (req, res) => {
@@ -67,11 +54,7 @@ export const updateTicket = async (req, res) => {
       message: "Ticket actualizado correctamente"
     });
   } catch (error) {
-    console.error(error);
-    res.status(500).json({
-      ok: false,
-      message: error.message
-    });
+    return responderError(res, error);
   }
 };
 export const deleteTicket = async (req, res) => {
@@ -85,11 +68,7 @@ export const deleteTicket = async (req, res) => {
       message: "Ticket eliminado correctamente"
     });
   } catch (error) {
-    console.error(error);
-    res.status(500).json({
-      ok: false,
-      message: error.message
-    });
+    return responderError(res, error);
   }
 };
 export const getDashboard = async (req, res) => {
@@ -100,11 +79,7 @@ export const getDashboard = async (req, res) => {
       dashboard
     });
   } catch (error) {
-    console.error(error);
-    res.status(500).json({
-      ok: false,
-      message: error.message
-    });
+    return responderError(res, error);
   }
 };
 export const getHistorial = async (req, res) => {
@@ -115,11 +90,7 @@ export const getHistorial = async (req, res) => {
       historial
     });
   } catch (error) {
-    console.error(error);
-    res.status(500).json({
-      ok: false,
-      message: error.message
-    });
+    return responderError(res, error);
   }
 };
 export const getTecnicos = async (req, res) => {
@@ -130,11 +101,7 @@ export const getTecnicos = async (req, res) => {
       tecnicos
     });
   } catch (error) {
-    console.error(error);
-    res.status(500).json({
-      ok: false,
-      message: error.message
-    });
+    return responderError(res, error);
   }
 };
 export const getMensajes = async (req, res) => {
@@ -148,11 +115,7 @@ export const getMensajes = async (req, res) => {
       mensajes
     });
   } catch (error) {
-    console.error(error);
-    res.status(500).json({
-      ok: false,
-      message: error.message
-    });
+    return responderError(res, error);
   }
 };
 export const enviarMensaje = async (req, res) => {
@@ -166,10 +129,6 @@ export const enviarMensaje = async (req, res) => {
       message: "Mensaje enviado correctamente"
     });
   } catch (error) {
-    console.error(error);
-    res.status(500).json({
-      ok: false,
-      message: error.message
-    });
+    return responderError(res, error);
   }
 };

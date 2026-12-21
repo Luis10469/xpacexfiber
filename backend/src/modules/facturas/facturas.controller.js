@@ -1,4 +1,5 @@
 import { crearFactura, obtenerFacturas, obtenerFacturaPorId, actualizarEstadoFactura, obtenerMisFacturas } from "./facturas.service.js";
+import { responderError } from '../../errors/responderError.js';
 export const createFactura = async (req, res) => {
   try {
     const resultado = await crearFactura(req.user.id, req.body);
@@ -8,11 +9,7 @@ export const createFactura = async (req, res) => {
       ...resultado
     });
   } catch (error) {
-    console.error(error);
-    res.status(error.status || 500).json({
-      ok: false,
-      message: error.message
-    });
+    return responderError(res, error);
   }
 };
 export const getFacturas = async (req, res) => {
@@ -23,11 +20,7 @@ export const getFacturas = async (req, res) => {
       facturas
     });
   } catch (error) {
-    console.error(error);
-    res.status(error.status || 500).json({
-      ok: false,
-      message: error.message
-    });
+    return responderError(res, error);
   }
 };
 export const getFacturaById = async (req, res) => {
@@ -38,11 +31,7 @@ export const getFacturaById = async (req, res) => {
       factura
     });
   } catch (error) {
-    console.error(error);
-    res.status(error.status || 500).json({
-      ok: false,
-      message: error.message
-    });
+    return responderError(res, error);
   }
 };
 export const updateEstadoFactura = async (req, res) => {
@@ -54,11 +43,7 @@ export const updateEstadoFactura = async (req, res) => {
       factura
     });
   } catch (error) {
-    console.error(error);
-    res.status(error.status || 500).json({
-      ok: false,
-      message: error.message
-    });
+    return responderError(res, error);
   }
 };
 export const getMisFacturas = async (req, res) => {
@@ -69,10 +54,6 @@ export const getMisFacturas = async (req, res) => {
       facturas
     });
   } catch (error) {
-    console.error(error);
-    res.status(error.status || 500).json({
-      ok: false,
-      message: error.message
-    });
+    return responderError(res, error);
   }
 };

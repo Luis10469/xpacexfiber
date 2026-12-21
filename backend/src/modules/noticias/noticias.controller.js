@@ -1,4 +1,5 @@
 import { crearNoticia, obtenerNoticias, obtenerMisNotificaciones, marcarNotificacionLeida, marcarTodasLeidas } from "./noticias.service.js";
+import { responderError } from '../../errors/responderError.js';
 export const createNoticia = async (req, res) => {
   try {
     const resultado = await crearNoticia(req.user.id, req.body);
@@ -8,11 +9,7 @@ export const createNoticia = async (req, res) => {
       ...resultado
     });
   } catch (error) {
-    console.error(error);
-    res.status(error.status || 500).json({
-      ok: false,
-      message: error.message
-    });
+    return responderError(res, error);
   }
 };
 export const getNoticias = async (req, res) => {
@@ -23,11 +20,7 @@ export const getNoticias = async (req, res) => {
       noticias
     });
   } catch (error) {
-    console.error(error);
-    res.status(error.status || 500).json({
-      ok: false,
-      message: error.message
-    });
+    return responderError(res, error);
   }
 };
 export const getMisNotificaciones = async (req, res) => {
@@ -45,11 +38,7 @@ export const getMisNotificaciones = async (req, res) => {
       ...resultado
     });
   } catch (error) {
-    console.error(error);
-    res.status(error.status || 500).json({
-      ok: false,
-      message: error.message
-    });
+    return responderError(res, error);
   }
 };
 export const marcarLeida = async (req, res) => {
@@ -63,11 +52,7 @@ export const marcarLeida = async (req, res) => {
       message: "Notificación marcada como leída"
     });
   } catch (error) {
-    console.error(error);
-    res.status(error.status || 500).json({
-      ok: false,
-      message: error.message
-    });
+    return responderError(res, error);
   }
 };
 export const marcarTodas = async (req, res) => {
@@ -78,10 +63,6 @@ export const marcarTodas = async (req, res) => {
       message: "Todas las notificaciones fueron marcadas como leídas"
     });
   } catch (error) {
-    console.error(error);
-    res.status(error.status || 500).json({
-      ok: false,
-      message: error.message
-    });
+    return responderError(res, error);
   }
 };

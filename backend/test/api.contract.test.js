@@ -601,3 +601,30 @@ test('si falla el aviso al cliente, la factura no queda creada (ROLLBACK)', asyn
   assert.equal(r.status, 500);
   assert.equal(consultas.at(-1).sql, 'ROLLBACK');
 });
+
+const SECRETO_INTERNO = 'relation "tabla_secreta" does not exist en ep-servidor-interno.neon.tech';
+
+for (const [ruta, rol] of [['/api/tickets', 'admin'], ['/api/zonas', 'admin'], ['/api/facturas', 'admin'], ['/api/clientes', 'admin'], ['/api/planes', 'admin']]) {
+  test(`un fallo inesperado en ${ruta} responde 500 sin el texto interno del error`, async (t) => {
+    t.mock.method(console, 'error', () => {});
+    respuestas = [new Error(SECRETO_INTERNO)];
+    const r = await request(ruta, { rol });
+    assert.equal(r.status, 500);
+    assert.ok(!JSON.stringify(r.body).includes('tabla_secreta'), JSON.stringify(r.body));
+    assert.ok(!JSON.stringify(r.body).includes('neon.tech'), JSON.stringify(r.body));
+    assert.ok(r.body.message);
+  });
+}
+
+test('un mensaje vacío en un ticket responde 400, no 500', async () => {
+  const r = await request('/api/tickets/9/mensajes', { rol: 'cliente', method: 'POST', body: { mensaje: '   ' } });
+  assert.equal(r.status, 400);
+  assert.equal(consultas.length, 0);
+});
+
+test('los mensajes de un ticket ajeno responden 404', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  respuestas = [[]];
+  const r = await request('/api/tickets/9/mensajes', { rol: 'cliente' });
+  assert.equal(r.status, 404);
+});

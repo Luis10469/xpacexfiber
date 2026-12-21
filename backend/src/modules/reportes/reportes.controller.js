@@ -1,4 +1,5 @@
 import { obtenerReportes } from "./reportes.service.js";
+import { responderError } from '../../errors/responderError.js';
 export const getReportes = async (req, res) => {
   try {
     const data = await obtenerReportes(req.query);
@@ -7,10 +8,6 @@ export const getReportes = async (req, res) => {
       ...data
     });
   } catch (error) {
-    console.error(error);
-    res.status(error.status || 500).json({
-      ok: false,
-      message: error.message
-    });
+    return responderError(res, error);
   }
 };
