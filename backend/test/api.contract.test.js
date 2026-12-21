@@ -628,3 +628,19 @@ test('los mensajes de un ticket ajeno responden 404', async (t) => {
   const r = await request('/api/tickets/9/mensajes', { rol: 'cliente' });
   assert.equal(r.status, 404);
 });
+
+test('quitar el técnico de un ticket guarda null y registra el cambio en una transacción', async () => {
+  respuestas = [[{ id: 9, estado: 'Pendiente', prioridad: 'Media', tecnico_id: 4 }], [], [], [], []];
+  const r = await request('/api/tickets/9', { rol: 'admin', method: 'PUT', body: { estado: 'En proceso', prioridad: 'Media', tecnico_id: '' } });
+  assert.equal(r.status, 200);
+  const primeras = consultas.map((c) => c.sql.trim().split(/\s+/)[0].toUpperCase());
+  assert.deepEqual(primeras, ['SELECT', 'BEGIN', 'UPDATE', 'INSERT', 'COMMIT']);
+  assert.deepEqual(consultas[2].params, ['En proceso', 'Media', null, '9']);
+});
+
+test('un técnico que no es un número responde 400 sin escribir', async () => {
+  respuestas = [[{ id: 9, estado: 'Pendiente', prioridad: 'Media', tecnico_id: null }]];
+  const r = await request('/api/tickets/9', { rol: 'admin', method: 'PUT', body: { tecnico_id: 'abc' } });
+  assert.equal(r.status, 400);
+  assert.ok(consultas.every(({ sql }) => !/UPDATE|INSERT/.test(sql)));
+});

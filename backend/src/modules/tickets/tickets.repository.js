@@ -1,4 +1,7 @@
-import { query } from '../../config/db.js';
+import { query, transaccion } from '../../config/db.js';
+
+// Ejecuta fn(q) en una transacción; actualizar y registrarActualizacion aceptan `q`.
+export const enTransaccion = (fn) => transaccion(fn);
 
 import { puedeGestionarTickets } from './tickets.policy.js';
 
@@ -37,7 +40,7 @@ export const obtenerTickets = async (filtros = {}, usuario) => {
       um.ultima_actividad,
 
       CASE
-        WHEN um.ultimo_rol = 'cliente'
+        WHEN (um.ultimo_rol = 'cliente' OR um.ultimo_rol IS NULL)
           AND t.estado NOT IN ('Resuelto', 'Cerrado')
         THEN TRUE
         ELSE FALSE
@@ -279,7 +282,7 @@ export const consultarEstadisticas = () => {
       SUM(
         CASE
           WHEN t.estado NOT IN ('Resuelto', 'Cerrado')
-            AND um.ultimo_rol = 'cliente'
+            AND (um.ultimo_rol = 'cliente' OR um.ultimo_rol IS NULL)
           THEN 1
           ELSE 0
         END
@@ -293,8 +296,8 @@ export const consultarEstadisticas = () => {
   `);
 };
 
-export const actualizar = (estado, prioridad, tecnicoId, id) => {
-  return query(`
+export const actualizar = (estado, prioridad, tecnicoId, id, q = query) => {
+  return q(`
       UPDATE tickets
       SET
         estado = @param0::varchar,
@@ -311,8 +314,8 @@ export const actualizar = (estado, prioridad, tecnicoId, id) => {
     `, [estado, prioridad, tecnicoId, id]);
 };
 
-export const registrarActualizacion = (id, usuarioId, estado, prioridad) => {
-  return query(`
+export const registrarActualizacion = (id, usuarioId, estado, prioridad, q = query) => {
+  return q(`
       INSERT INTO ticket_historial
       (
         ticket_id,

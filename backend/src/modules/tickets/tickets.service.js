@@ -50,14 +50,27 @@ export const actualizarTicket = async (id, usuarioId, datos) => {
   }
   const estado = datos.estado ?? ticket.estado;
   const prioridad = datos.prioridad ?? ticket.prioridad;
-  const tecnicoId = datos.tecnico_id ?? ticket.tecnico_id ?? null;
+  // Sin la clave se conserva el técnico; '' o null lo quitan; si no, debe ser un id.
+  let tecnicoId = ticket.tecnico_id ?? null;
+  if (Object.prototype.hasOwnProperty.call(datos, 'tecnico_id')) {
+    const valor = datos.tecnico_id;
+    if (valor === '' || valor === null) {
+      tecnicoId = null;
+    } else if (Number.isInteger(Number(valor)) && Number(valor) > 0) {
+      tecnicoId = Number(valor);
+    } else {
+      throw new AppError(400, "El técnico elegido no es válido.");
+    }
+  }
   const estadosValidos = ["Pendiente", "En proceso", "Respondido", "Resuelto", "Cerrado"];
   const prioridadesValidas = ["Baja", "Media", "Alta"];
   if (!estadosValidos.includes(estado) || !prioridadesValidas.includes(prioridad)) {
     throw new AppError(400, "El estado o la prioridad no son válidos.");
   }
-  await repository.actualizar(estado, prioridad, tecnicoId, id);
-  await repository.registrarActualizacion(id, usuarioId, estado, prioridad);
+  await repository.enTransaccion(async (q) => {
+    await repository.actualizar(estado, prioridad, tecnicoId, id, q);
+    await repository.registrarActualizacion(id, usuarioId, estado, prioridad, q);
+  });
   return true;
 };
 export const eliminarTicket = async (id, usuarioId) => {
