@@ -17,6 +17,14 @@
   --acento: #1f6b4f;
   --acento-fuerte: #18573f;
   --sobre-acento: #ffffff;
+  --exito: #2f6b3f;
+  --exito-suave: #e3efe4;
+  --aviso: #8a5a12;
+  --aviso-suave: #f6ead2;
+  --peligro: #9b2f22;
+  --peligro-suave: #f6e0db;
+  --info: #2f5470;
+  --info-suave: #e0e9f0;
 }
 
 .dark {
@@ -29,6 +37,14 @@
   --acento: #5fb38f;
   --acento-fuerte: #74c4a1;
   --sobre-acento: #121110;
+  --exito: #8fd3a5;
+  --exito-suave: #1f2e24;
+  --aviso: #e5b866;
+  --aviso-suave: #33291a;
+  --peligro: #ec8f80;
+  --peligro-suave: #3a211d;
+  --info: #9cc0dd;
+  --info-suave: #1e2a33;
 }
 
 body {

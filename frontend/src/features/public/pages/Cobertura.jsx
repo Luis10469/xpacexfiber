@@ -1,148 +1,126 @@
-import { useEffect, useState } from "react";
-import { useLocation } from "react-router-dom";
-import api from "../../../shared/services/api.js";
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
+import { MapPin, Search } from 'lucide-react';
+import api from '../../../shared/services/api.js';
+
+// Compara sin mayúsculas ni tildes: "San Jose" encuentra "San José".
+const normalizar = (texto = '') =>
+  texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 
 const Cobertura = () => {
-
   const location = useLocation();
-
-  const [busqueda, setBusqueda] = useState(location.state?.busqueda || "");
-
-  const [zonas, setZonas] = useState([]);
-
-  // ==========================
-  // CARGAR ZONAS ACTIVAS
-  // ==========================
-
-  const cargarZonas = async () => {
-
-    try {
-
-      const { data } = await api.get("/zonas/public");
-
-      setZonas(data);
-
-    } catch (error) {
-
-      console.error(error);
-
-    }
-
-  };
+  const [busqueda, setBusqueda] = useState(location.state?.busqueda || '');
+  const [zonas, setZonas] = useState(null);
+  const [error, setError] = useState(false);
 
   useEffect(() => {
-
-    cargarZonas();
-
+    api
+      .get('/zonas/public')
+      .then(({ data }) => setZonas(data))
+      .catch(() => setError(true));
   }, []);
 
-  // ==========================
-  // BUSCADOR
-  // ==========================
-
-  const zonasFiltradas = zonas.filter((zona) =>
-
-    zona.nombre.toLowerCase().includes(busqueda.toLowerCase()) ||
-
-    (zona.descripcion || "")
-      .toLowerCase()
-      .includes(busqueda.toLowerCase())
-
-  );
+  const termino = normalizar(busqueda);
+  const resultado = useMemo(() => {
+    if (!zonas) return [];
+    if (!termino) return zonas;
+    return zonas.filter(
+      (z) => normalizar(z.nombre).includes(termino) || normalizar(z.descripcion || '').includes(termino)
+    );
+  }, [zonas, termino]);
 
   return (
-
-    <div className="py-8 text-white">
-
-      <h1 className="text-4xl md:text-5xl font-bold text-center mb-4 drop-shadow-2xl">
-        🗺️ Consulta tu Cobertura
-      </h1>
-
-      <p className="text-center text-gray-300 mb-10 text-lg">
-        Verifica si llegamos a tu zona
+    <div className="max-w-3xl mx-auto px-5 py-14 md:py-20">
+      <h1 className="font-titulo text-4xl md:text-5xl">Cobertura</h1>
+      <p className="text-suave mt-3 mb-8 max-w-xl leading-relaxed">
+        Escribe tu barrio o sector. Si aparece en la lista, ya podemos instalarte.
       </p>
 
-      {/* Buscador */}
-
-      <div className="max-w-2xl mx-auto mb-12">
-
-        <div className="bg-slate-800/10 backdrop-blur-md rounded-2xl p-6 border border-white/20 shadow-2xl">
-
-          <label className="block text-white font-semibold mb-3">
-            Ingresa tu barrio o residencia
-          </label>
-
-          <input
-            type="text"
-            value={busqueda}
-            onChange={(e) => setBusqueda(e.target.value)}
-            placeholder="Ej: Centro, Norte, Sur..."
-            className="w-full px-4 py-3 bg-slate-800/20 border-2 border-white/30 rounded-lg focus:outline-none focus:border-blue-400 text-white placeholder-gray-300 transition"
-          />
-
-        </div>
-
+      <div className="relative">
+        <label htmlFor="buscar-zona" className="sr-only">Barrio o sector</label>
+        <Search size={18} className="absolute left-4 top-1/2 -translate-y-1/2 text-tenue pointer-events-none" />
+        <input
+          id="buscar-zona"
+          type="search"
+          value={busqueda}
+          onChange={(e) => setBusqueda(e.target.value)}
+          placeholder="Barrio o sector"
+          autoFocus={!busqueda}
+          className="w-full bg-superficie border border-linea rounded-full pl-11 pr-4 py-3 text-texto placeholder:text-tenue focus:outline-none focus:border-acento transition-colors"
+        />
       </div>
 
-      {/* Tarjetas */}
+      <div className="mt-10" aria-live="polite">
+        {error && (
+          <p className="text-suave">No pudimos cargar las zonas. Intenta de nuevo en un momento.</p>
+        )}
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-
-        {zonasFiltradas.map((zona) => (
-
-          <div
-            key={zona.id}
-            className="bg-slate-800/10 backdrop-blur-md p-6 rounded-2xl border border-white/20 hover:bg-slate-800/20 hover:border-blue-400/50 transition transform hover:-translate-y-1 shadow-xl"
-          >
-
-            <div className="flex items-center justify-between mb-3">
-
-              <h3 className="text-xl font-bold text-white">
-                📍 {zona.nombre}
-              </h3>
-
-              <span className="bg-green-500/30 text-green-200 text-xs px-3 py-1 rounded-full border border-green-400/30">
-                Disponible
-              </span>
-
-            </div>
-
-            <p className="text-gray-200">
-              {zona.descripcion}
-            </p>
-
+        {!error && zonas === null && (
+          <div className="space-y-3" aria-busy="true">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="h-16 rounded-lg bg-superficie border border-linea animate-pulse" />
+            ))}
           </div>
+        )}
 
-        ))}
+        {!error && zonas?.length === 0 && (
+          <div className="border-t border-linea pt-6">
+            <p className="font-semibold">Estamos publicando las zonas donde llegamos.</p>
+            <p className="text-suave mt-1">
+              Mientras tanto,{' '}
+              <Link to="/contacto" className="text-acento font-semibold hover:text-acento-fuerte">
+                escríbenos con tu dirección
+              </Link>{' '}
+              y te confirmamos si hay servicio.
+            </p>
+          </div>
+        )}
 
+        {!error && zonas?.length > 0 && resultado.length === 0 && (
+          <div className="border-t border-linea pt-6">
+            <p className="font-semibold">Todavía no llegamos a «{busqueda.trim()}».</p>
+            <p className="text-suave mt-1">
+              Puede que estemos cerca.{' '}
+              <Link to="/contacto" className="text-acento font-semibold hover:text-acento-fuerte">
+                Déjanos tu dirección
+              </Link>{' '}
+              y te avisamos cuando haya servicio.
+            </p>
+          </div>
+        )}
+
+        {resultado.length > 0 && (
+          <>
+            <p className="text-sm text-tenue mb-3">
+              {termino
+                ? `${resultado.length} ${resultado.length === 1 ? 'zona coincide' : 'zonas coinciden'}`
+                : `${resultado.length} ${resultado.length === 1 ? 'zona con servicio' : 'zonas con servicio'}`}
+            </p>
+            <ul className="border-t border-linea">
+              {resultado.map((zona) => (
+                <li key={zona.id} className="flex items-start gap-4 py-4 border-b border-linea">
+                  <MapPin size={18} className="text-acento mt-0.5 shrink-0" />
+                  <div className="flex-1 min-w-0">
+                    <p className="font-semibold">{zona.nombre}</p>
+                    {zona.descripcion && <p className="text-sm text-suave mt-0.5">{zona.descripcion}</p>}
+                  </div>
+                  <span className="shrink-0 text-xs font-semibold text-exito bg-exito-suave px-2.5 py-1 rounded-full">
+                    Con servicio
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <Link
+              to="/planes"
+              className="inline-block mt-8 bg-acento text-sobre-acento hover:bg-acento-fuerte font-semibold px-5 py-2.5 rounded-full transition-colors"
+            >
+              Ver planes
+            </Link>
+          </>
+        )}
       </div>
-
-      {/* Sin resultados */}
-
-      {zonasFiltradas.length === 0 && (
-
-        <div className="text-center text-gray-300 mt-12">
-
-          <p className="text-2xl mb-2">
-            😔
-          </p>
-
-          <p className="text-lg">
-            No encontramos zonas con ese nombre.
-          </p>
-
-          <p className="text-sm mt-2">
-            Intenta con otra búsqueda.
-          </p>
-
-        </div>
-
-      )}
-
     </div>
-
   );
-
 };
 
 export default Cobertura;
