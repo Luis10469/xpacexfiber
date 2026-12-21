@@ -85,3 +85,24 @@ body {
 .animate-slideIn {
   animation: slideIn .25s ease-out;
 }
+@keyframes entrarIzq {
+  from {
+    transform: translateX(-100%);
+  }
+
+  to {
+    transform: translateX(0);
+  }
+}
+
+.animate-entrar-izq {
+  animation: entrarIzq .2s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-slideIn,
+  .animate-entrar-izq,
+  .animate-pulse {
+    animation: none;
+  }
+}

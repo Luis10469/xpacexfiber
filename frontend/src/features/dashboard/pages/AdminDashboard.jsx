@@ -1,148 +1,115 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { ChevronRight, Inbox, LifeBuoy, Receipt } from 'lucide-react';
 import api from '../../../shared/services/api.js';
+import EncabezadoPagina from '../../../shared/components/UI/EncabezadoPagina.jsx';
+import Estadistica from '../../../shared/components/UI/Estadistica.jsx';
+import Boton from '../../../shared/components/UI/Boton.jsx';
+import { pesos } from '../../../shared/utils/formato.js';
+
+const hoy = new Intl.DateTimeFormat('es-CO', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
+
+const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
 
 const AdminDashboard = () => {
-  const [stats, setStats] = useState({
-    clientes: 0,
-    planes: 0,
-    tickets: 0,
-    zonas: 0,
-  });
+  const [datos, setDatos] = useState(null);
+  const [error, setError] = useState(false);
 
-  useEffect(() => {
-    const cargarDashboard = async () => {
-      try {
-        const { data } = await api.get('/dashboard');
-        setStats(data);
-      } catch (error) {
-        console.error('Error al cargar dashboard:', error);
-      }
-    };
-
-    cargarDashboard();
+  const cargar = useCallback(() => {
+    setError(false);
+    api
+      .get('/dashboard')
+      .then(({ data }) => setDatos(data))
+      .catch(() => setError(true));
   }, []);
 
+  useEffect(cargar, [cargar]);
+
+  const cargando = !datos && !error;
+  const d = datos || {};
+
+  const pendientes = [
+    {
+      n: d.solicitudes_nuevas,
+      texto: plural(d.solicitudes_nuevas, 'solicitud nueva', 'solicitudes nuevas'),
+      detalle: 'Personas esperando que las llamen para instalar.',
+      a: '/admin/solicitudes',
+      icono: Inbox,
+    },
+    {
+      n: d.tickets_abiertos,
+      texto: plural(d.tickets_abiertos, 'ticket abierto', 'tickets abiertos'),
+      detalle: 'Clientes con una falla o pregunta sin cerrar.',
+      a: '/admin/tickets',
+      icono: LifeBuoy,
+    },
+    {
+      n: d.facturas_vencidas,
+      texto: plural(d.facturas_vencidas, 'factura vencida', 'facturas vencidas'),
+      detalle: `${pesos(d.monto_vencido)} por cobrar fuera de plazo.`,
+      a: '/admin/facturacion',
+      icono: Receipt,
+    },
+  ].filter((p) => p.n > 0);
+
   return (
-  <div className="w-full">
+    <div>
+      <EncabezadoPagina titulo="Resumen" descripcion={hoy.charAt(0).toUpperCase() + hoy.slice(1)} />
 
-    {/* Encabezado */}
+      {error && (
+        <div className="mb-8 text-sm">
+          <p className="text-peligro">No se pudo cargar el resumen.</p>
+          <Boton variante="secundario" tamano="sm" className="mt-3" onClick={cargar}>Reintentar</Boton>
+        </div>
+      )}
 
-    <div className="mb-8">
+      <section className="mb-10">
+        <h2 className="text-sm font-semibold text-suave mb-3">Para atender</h2>
+        {cargando ? (
+          <div className="h-20 rounded-xl bg-superficie border border-linea animate-pulse" />
+        ) : datos && pendientes.length === 0 ? (
+          <p className="bg-superficie border border-linea rounded-xl px-5 py-4 text-suave">
+            Todo al día: no hay solicitudes nuevas, tickets abiertos ni facturas vencidas.
+          </p>
+        ) : (
+          <ul className="bg-superficie border border-linea rounded-xl divide-y divide-linea">
+            {pendientes.map(({ texto, detalle, a, icono: Icono }) => (
+              <li key={a}>
+                <Link to={a} className="flex items-center gap-4 px-5 py-4 hover:bg-fondo transition-colors rounded-xl">
+                  <Icono size={20} strokeWidth={1.8} className="text-acento shrink-0" />
+                  <div className="flex-1 min-w-0">
+                    <p className="font-semibold">{texto}</p>
+                    <p className="text-sm text-suave">{detalle}</p>
+                  </div>
+                  <ChevronRight size={18} className="text-tenue shrink-0" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
 
-      <p className="text-blue-400 uppercase text-sm font-semibold tracking-widest">
-        Administración
-      </p>
-
-      <h1 className="text-4xl font-bold text-white mt-1">
-        Panel de Administración
-      </h1>
-
-      <p className="text-slate-400 mt-2">
-        Consulta el estado general del sistema y sus principales indicadores.
-      </p>
-
+      <section>
+        <h2 className="text-sm font-semibold text-suave mb-3">El negocio hoy</h2>
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <Estadistica
+            cargando={cargando}
+            etiqueta="Clientes activos"
+            valor={d.clientes_activos}
+            detalle={d.clientes > d.clientes_activos ? `de ${d.clientes} en total` : undefined}
+          />
+          <Estadistica
+            cargando={cargando}
+            etiqueta="Por cobrar"
+            valor={pesos(d.monto_pendiente)}
+            detalle={plural(d.facturas_pendientes, 'factura al día', 'facturas al día')}
+          />
+          <Estadistica cargando={cargando} etiqueta="Planes publicados" valor={d.planes} />
+          <Estadistica cargando={cargando} etiqueta="Zonas registradas" valor={d.zonas} />
+        </div>
+      </section>
     </div>
-
-    {/* Tarjetas */}
-
-    <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6">
-
-      <div
-         className="
-            bg-slate-800
-            border
-            border-slate-700
-            rounded-2xl
-            p-8
-            shadow-xl
-            hover:border-blue-500
-            hover:shadow-blue-500/10
-            transition-all
-            flex
-            flex-col
-            items-center
-            justify-center
-          "
-      >
-        <p className="text-slate-400 text-lg">
-          👥 Clientes
-        </p>
-
-        <h2 className="text-5xl font-bold text-blue-500 mt-6">
-          {stats.clientes}
-        </h2>
-      </div>
-
-      <div
-        className="
-          bg-slate-800
-          border
-          border-slate-700
-          rounded-2xl
-          p-8
-          shadow-xl
-          hover:border-green-500
-          hover:shadow-green-500/10
-          transition-all
-        "
-      >
-        <p className="text-slate-400 text-lg">
-          📡 Planes
-        </p>
-
-        <h2 className="text-5xl font-bold text-green-500 mt-4">
-          {stats.planes}
-        </h2>
-      </div>
-
-      <div
-        className="
-          bg-slate-800
-          border
-          border-slate-700
-          rounded-2xl
-          p-8
-          shadow-xl
-          hover:border-yellow-500
-          hover:shadow-yellow-500/10
-          transition-all
-        "
-      >
-        <p className="text-slate-400 text-lg">
-          🎫 Tickets
-        </p>
-
-        <h2 className="text-5xl font-bold text-yellow-500 mt-4">
-          {stats.tickets}
-        </h2>
-      </div>
-
-      <div
-        className="
-          bg-slate-800
-          border
-          border-slate-700
-          rounded-2xl
-          p-8
-          shadow-xl
-          hover:border-red-500
-          hover:shadow-red-500/10
-          transition-all
-        "
-      >
-        <p className="text-slate-400 text-lg">
-          📍 Zonas
-        </p>
-
-        <h2 className="text-5xl font-bold text-red-500 mt-4">
-          {stats.zonas}
-        </h2>
-      </div>
-
-    </div>
-
-  </div>
-);
+  );
 };
 
 export default AdminDashboard;

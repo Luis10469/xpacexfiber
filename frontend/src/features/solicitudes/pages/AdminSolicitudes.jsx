@@ -3,6 +3,7 @@ import toast from 'react-hot-toast';
 import { Phone, Mail, MapPin, Wifi } from 'lucide-react';
 import api from '../../../shared/services/api.js';
 import Boton from '../../../shared/components/UI/Boton.jsx';
+import EncabezadoPagina from '../../../shared/components/UI/EncabezadoPagina.jsx';
 import { fechaConHora, pesos } from '../../../shared/utils/formato.js';
 
 const ESTADOS = [
@@ -134,11 +135,10 @@ const AdminSolicitudes = () => {
   const pestanas = [...ESTADOS.map((e) => ({ valor: e.valor, texto: e.plural })), { valor: 'todas', texto: 'Todas' }];
 
   return (
-    <div className="bg-fondo text-texto rounded-xl p-5 md:p-8 min-h-[70vh]">
-      <h1 className="font-titulo text-3xl md:text-4xl">Solicitudes</h1>
-      <p className="text-suave mt-2">Pedidos de instalación y mensajes que llegan desde el sitio.</p>
+    <div>
+      <EncabezadoPagina titulo="Solicitudes" descripcion="Pedidos de instalación y mensajes que llegan desde el sitio." />
 
-      <div className="mt-6 flex gap-1 overflow-x-auto border-b border-linea" role="tablist">
+      <div className="flex gap-1 overflow-x-auto border-b border-linea" role="tablist">
         {pestanas.map((p) => (
           <button
             key={p.valor}

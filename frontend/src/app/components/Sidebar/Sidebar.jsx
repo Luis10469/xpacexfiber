@@ -1,296 +1,145 @@
-import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { useState } from 'react';
-import { useAuth } from '../../../features/auth/context/AuthContext.jsx';
+import { NavLink } from 'react-router-dom';
+import {
+  BarChart3,
+  Inbox,
+  LayoutDashboard,
+  LifeBuoy,
+  LogOut,
+  MapPin,
+  Megaphone,
+  Moon,
+  Receipt,
+  ShieldCheck,
+  Sun,
+  UserCog,
+  UserRound,
+  Users,
+  Wifi,
+  X,
+} from 'lucide-react';
+import Marca from '../../../shared/components/Marca/Marca.jsx';
 
-const Sidebar = ({ rol }) => {
-  const location = useLocation();
-  const navigate = useNavigate();
+const menuAdmin = [
+  { items: [{ to: '/admin', texto: 'Resumen', icono: LayoutDashboard, fin: true }] },
+  {
+    titulo: 'Ventas',
+    items: [
+      { to: '/admin/solicitudes', texto: 'Solicitudes', icono: Inbox },
+      { to: '/admin/clientes', texto: 'Clientes', icono: Users },
+      { to: '/admin/planes', texto: 'Planes', icono: Wifi },
+      { to: '/admin/zonas', texto: 'Zonas', icono: MapPin },
+    ],
+  },
+  {
+    titulo: 'Operación',
+    items: [
+      { to: '/admin/facturacion', texto: 'Facturación', icono: Receipt },
+      { to: '/admin/tickets', texto: 'Soporte', icono: LifeBuoy },
+      { to: '/admin/noticias', texto: 'Avisos', icono: Megaphone },
+    ],
+  },
+  {
+    titulo: 'Control',
+    items: [
+      { to: '/admin/reportes', texto: 'Reportes', icono: BarChart3 },
+      { to: '/admin/usuarios', texto: 'Usuarios', icono: UserCog },
+      { to: '/admin/login-logs', texto: 'Ingresos al sistema', icono: ShieldCheck },
+    ],
+  },
+];
 
-  const { logout } = useAuth();
+const menuCliente = [
+  {
+    items: [
+      { to: '/cliente', texto: 'Resumen', icono: LayoutDashboard, fin: true },
+      { to: '/cliente/servicio', texto: 'Mi servicio', icono: Wifi },
+      { to: '/cliente/facturas', texto: 'Facturas', icono: Receipt },
+      { to: '/cliente/tickets', texto: 'Soporte', icono: LifeBuoy },
+      { to: '/cliente/perfil', texto: 'Mi perfil', icono: UserRound },
+    ],
+  },
+];
 
-  const [menuAbierto, setMenuAbierto] = useState(false);
+const claseItem = ({ isActive }) =>
+  `flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors ${
+    isActive ? 'bg-fondo text-texto font-semibold' : 'text-suave hover:text-texto hover:bg-fondo'
+  }`;
 
-  const cerrarSesion = () => {
-    logout();
-    navigate('/login');
-  };
-
-  const menuCliente = [
-    { path: '/cliente', label: '🏠 Dashboard', exact: true },
-    { path: '/cliente/servicio', label: '📡 Mi Servicio' },
-    { path: '/cliente/facturas', label: '💰 Facturas' },
-    { path: '/cliente/tickets', label: '🎫 Tickets' },
-    { path: '/cliente/perfil', label: '👤 Perfil' },
-  ];
-
-  const menuAdmin = [
-    { path: '/admin', label: '📊 Dashboard', exact: true },
-    { path: '/admin/solicitudes', label: 'Solicitudes' },
-    { path: '/admin/usuarios', label: '👤 Usuarios' },
-    { path: '/admin/clientes', label: '👥 Clientes' },
-    { path: '/admin/planes', label: '📡 Planes' },
-    { path: '/admin/zonas', label: '📍 Zonas' },
-    { path: '/admin/facturacion', label: '💰 Facturación' },
-    { path: '/admin/tickets', label: '🎫 Tickets' },
-    { path: '/admin/login-logs', label: '🛡️ Historial de accesos' },
-    { path: '/admin/noticias', label: '📰 Noticias' },
-    { path: '/admin/reportes', label: '📈 Reportes' },
-  ];
-
+/**
+ * Navegación del panel. En computador es una columna fija; en celular se
+ * muestra como cajón cuando `abierto` es true.
+ */
+const Sidebar = ({ rol, usuario, tema, alternarTema, onSalir, abierto, onCerrar }) => {
   const menu = rol === 'admin' ? menuAdmin : menuCliente;
+
+  const contenido = (
+    <div className="h-full flex flex-col">
+      <div className="h-16 px-5 flex items-center justify-between border-b border-linea shrink-0">
+        <NavLink to={rol === 'admin' ? '/admin' : '/cliente'} onClick={onCerrar} aria-label="Ir al resumen">
+          <Marca />
+        </NavLink>
+        <button type="button" onClick={onCerrar} aria-label="Cerrar menú" className="lg:hidden text-suave">
+          <X size={22} />
+        </button>
+      </div>
+
+      <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-5" aria-label="Panel">
+        {menu.map((grupo, i) => (
+          <div key={grupo.titulo || i}>
+            {grupo.titulo && (
+              <p className="px-3 mb-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-tenue">{grupo.titulo}</p>
+            )}
+            <ul className="space-y-0.5">
+              {grupo.items.map(({ to, texto, icono: Icono, fin }) => (
+                <li key={to}>
+                  <NavLink to={to} end={fin} className={claseItem} onClick={onCerrar}>
+                    <Icono size={18} strokeWidth={1.8} className="shrink-0" />
+                    {texto}
+                  </NavLink>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </nav>
+
+      <div className="border-t border-linea p-4 shrink-0">
+        <p className="text-sm font-semibold truncate">{usuario?.nombre}</p>
+        <p className="text-xs text-tenue truncate">{usuario?.correo}</p>
+        <div className="mt-3 flex items-center gap-2">
+          <button
+            type="button"
+            onClick={alternarTema}
+            className="flex-1 flex items-center justify-center gap-2 text-sm text-suave hover:text-texto border border-linea rounded-lg py-2 transition-colors"
+          >
+            {tema === 'oscuro' ? <Sun size={16} /> : <Moon size={16} />}
+            {tema === 'oscuro' ? 'Claro' : 'Oscuro'}
+          </button>
+          <button
+            type="button"
+            onClick={onSalir}
+            className="flex-1 flex items-center justify-center gap-2 text-sm text-suave hover:text-peligro border border-linea rounded-lg py-2 transition-colors"
+          >
+            <LogOut size={16} />
+            Salir
+          </button>
+        </div>
+      </div>
+    </div>
+  );
 
   return (
     <>
-      {/* =====================================================
-          BOTÓN MENÚ MÓVIL
-      ===================================================== */}
+      <aside className="hidden lg:block fixed inset-y-0 left-0 w-64 bg-superficie border-r border-linea z-40">{contenido}</aside>
 
-      <button
-        type="button"
-        onClick={() => setMenuAbierto(true)}
-        className="
-          fixed
-          top-4
-          left-4
-          z-[60]
-
-          flex
-          h-12
-          w-12
-          items-center
-          justify-center
-
-          rounded-xl
-          bg-blue-600
-          text-2xl
-          text-white
-
-          shadow-lg
-          transition
-
-          hover:bg-blue-700
-
-          lg:hidden
-        "
-        aria-label="Abrir menú"
-      >
-        ☰
-      </button>
-
-
-      {/* =====================================================
-          FONDO OSCURO MÓVIL
-      ===================================================== */}
-
-      {menuAbierto && (
-        <div
-          onClick={() => setMenuAbierto(false)}
-          className="
-            fixed
-            inset-0
-            z-40
-
-            bg-black/60
-            backdrop-blur-sm
-
-            lg:hidden
-          "
-        />
+      {abierto && (
+        <div className="lg:hidden fixed inset-0 z-[65]">
+          <div className="absolute inset-0 bg-black/40" onClick={onCerrar} />
+          <aside className="absolute inset-y-0 left-0 w-72 max-w-[85vw] bg-superficie border-r border-linea animate-entrar-izq">
+            {contenido}
+          </aside>
+        </div>
       )}
-
-
-      {/* =====================================================
-          SIDEBAR
-      ===================================================== */}
-
-      <aside
-        className={`
-          fixed
-          top-0
-          left-0
-          z-50
-
-          h-screen
-          w-[300px]
-          sm:w-[320px]
-          lg:w-[360px]
-
-          bg-slate-950
-          border-r
-          border-slate-700
-
-          flex
-          flex-col
-
-          overflow-hidden
-
-          transition-transform
-          duration-300
-
-          ${menuAbierto ? 'translate-x-0' : '-translate-x-full'}
-
-          lg:translate-x-0
-        `}
-      >
-
-        {/* =====================================================
-            LOGO
-        ===================================================== */}
-
-        <div
-          className="
-            shrink-0
-            p-6
-            border-b
-            border-slate-700
-          "
-        >
-
-          {/* BOTÓN CERRAR MÓVIL */}
-
-          <div className="flex items-start justify-between">
-
-            <div>
-              <h1 className="text-3xl font-extrabold text-blue-500">
-                Spacex Fiber
-              </h1>
-
-              <p className="mt-1 text-slate-400 capitalize">
-                Panel {rol}
-              </p>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setMenuAbierto(false)}
-              className="
-                text-2xl
-                text-slate-400
-                hover:text-white
-                lg:hidden
-              "
-              aria-label="Cerrar menú"
-            >
-              ✕
-            </button>
-
-          </div>
-
-        </div>
-
-
-        {/* =====================================================
-            MENÚ
-        ===================================================== */}
-
-        <nav
-          className="
-            flex-1
-            min-h-0
-
-            overflow-y-auto
-
-            p-4
-            space-y-2
-
-            scrollbar-thin
-            scrollbar-thumb-slate-600
-            scrollbar-track-transparent
-          "
-        >
-
-          {menu.map((item) => {
-
-            const isActive = item.exact
-              ? location.pathname === item.path
-              : location.pathname.startsWith(item.path);
-
-            return (
-              <Link
-                key={item.path}
-                to={item.path}
-                onClick={() => setMenuAbierto(false)}
-                className={`
-                  flex
-                  items-center
-                  gap-3
-
-                  px-4
-                  py-3
-
-                  rounded-xl
-
-                  transition-all
-                  duration-200
-
-                  font-medium
-
-                  ${
-                    isActive
-                      ? 'bg-blue-600 text-white shadow-lg'
-                      : 'text-slate-300 hover:bg-slate-800 hover:text-white'
-                  }
-                `}
-              >
-                {item.label}
-              </Link>
-            );
-
-          })}
-
-        </nav>
-
-
-        {/* =====================================================
-            FOOTER
-        ===================================================== */}
-
-        <div
-          className="
-            shrink-0
-
-            p-6
-
-            border-t
-            border-slate-700
-
-            bg-slate-950
-          "
-        >
-
-          <button
-            type="button"
-            onClick={cerrarSesion}
-            className="
-              w-full
-
-              bg-red-600
-              hover:bg-red-700
-
-              text-white
-              font-semibold
-
-              py-3
-
-              rounded-xl
-
-              transition-all
-              duration-300
-
-              shadow-lg
-              hover:shadow-red-500/30
-            "
-          >
-            🚪 Cerrar sesión
-          </button>
-
-          <p className="text-center text-slate-500 mt-5">
-            Spacex Fiber v2.0
-          </p>
-
-        </div>
-
-      </aside>
     </>
   );
 };

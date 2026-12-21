@@ -1,8 +1,7 @@
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import PublicLayout from './layouts/PublicLayout.jsx';
-import ClienteLayout from './layouts/ClienteLayout.jsx';
-import AdminLayout from './layouts/AdminLayout.jsx';
+import PanelLayout from './layouts/PanelLayout.jsx';
 import Usuarios from '../features/usuarios/pages/AdminUsuarios.jsx';
 import Inicio from '../features/public/pages/Inicio.jsx';
 import Cobertura from '../features/public/pages/Cobertura.jsx';
@@ -62,7 +61,7 @@ function App() {
             </Route>
 
         {/* Rutas cliente */}
-        <Route path="/cliente" element={<ClienteLayout />}>
+        <Route path="/cliente" element={<PanelLayout rol="cliente" />}>
           <Route index element={<Dashboard />} />
           <Route path="servicio" element={<MiServicio />} />
           <Route path="facturas" element={<Facturas />} />
@@ -71,7 +70,7 @@ function App() {
         </Route>
 
         {/* Rutas admin */}
-           <Route path="/admin" element={<AdminLayout />}>
+           <Route path="/admin" element={<PanelLayout rol="admin" />}>
             <Route index element={<AdminDashboard />} />
             <Route path="solicitudes" element={<AdminSolicitudes />} />
             <Route path="clientes" element={<Clientes />} />

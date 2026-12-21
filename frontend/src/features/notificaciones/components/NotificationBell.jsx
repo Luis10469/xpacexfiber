@@ -1,158 +1,78 @@
-import { useState, useRef, useEffect } from "react";
-import { Bell } from "lucide-react";
-
-const formatearFecha = (fecha) => {
-  if (!fecha) return "";
-
-  return new Date(fecha).toLocaleString("es-CO");
-};
+import { useEffect, useRef, useState } from 'react';
+import { Bell } from 'lucide-react';
+import { fechaConHora } from '../../../shared/utils/formato.js';
 
 const NotificationBell = ({ notificaciones, noLeidas, marcarLeida, marcarTodas }) => {
   const [abierto, setAbierto] = useState(false);
-  const contenedorRef = useRef(null);
+  const contenedor = useRef(null);
 
   useEffect(() => {
-    const alClickearFuera = (e) => {
-      if (
-        contenedorRef.current &&
-        !contenedorRef.current.contains(e.target)
-      ) {
-        setAbierto(false);
-      }
+    if (!abierto) return undefined;
+    const alTocarFuera = (e) => {
+      if (contenedor.current && !contenedor.current.contains(e.target)) setAbierto(false);
     };
-
-    document.addEventListener("mousedown", alClickearFuera);
-
-    return () =>
-      document.removeEventListener("mousedown", alClickearFuera);
-  }, []);
+    const alTeclear = (e) => {
+      if (e.key === 'Escape') setAbierto(false);
+    };
+    document.addEventListener('mousedown', alTocarFuera);
+    document.addEventListener('keydown', alTeclear);
+    return () => {
+      document.removeEventListener('mousedown', alTocarFuera);
+      document.removeEventListener('keydown', alTeclear);
+    };
+  }, [abierto]);
 
   return (
-    <div ref={contenedorRef} className="fixed top-4 right-4 z-[60]">
-
+    <div ref={contenedor} className="relative">
       <button
         type="button"
         onClick={() => setAbierto((v) => !v)}
-        className="
-          relative
-          flex
-          h-12
-          w-12
-          items-center
-          justify-center
-          rounded-xl
-          bg-blue-600
-          text-white
-          shadow-lg
-          transition
-          hover:bg-blue-700
-        "
-        aria-label="Notificaciones"
+        aria-label={noLeidas > 0 ? `Notificaciones, ${noLeidas} sin leer` : 'Notificaciones'}
+        aria-expanded={abierto}
+        className="relative w-10 h-10 rounded-full border border-linea flex items-center justify-center text-suave hover:text-texto transition-colors"
       >
-        <Bell size={22} />
-
+        <Bell size={18} />
         {noLeidas > 0 && (
-          <span
-            className="
-              absolute
-              -top-1
-              -right-1
-              flex
-              h-5
-              min-w-5
-              items-center
-              justify-center
-              rounded-full
-              bg-red-500
-              px-1
-              text-xs
-              font-bold
-              text-white
-            "
-          >
-            {noLeidas > 9 ? "9+" : noLeidas}
+          <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-acento text-sobre-acento text-[11px] font-bold flex items-center justify-center">
+            {noLeidas > 9 ? '9+' : noLeidas}
           </span>
         )}
       </button>
 
       {abierto && (
-        <div
-          className="
-            absolute
-            right-0
-            mt-2
-            w-[90vw]
-            max-w-96
-            max-h-[70vh]
-            overflow-y-auto
-            rounded-2xl
-            border
-            border-slate-700
-            bg-slate-800
-            shadow-2xl
-          "
-        >
-
-          <div className="flex items-center justify-between border-b border-slate-700 p-4">
-            <h3 className="font-bold text-white">Notificaciones</h3>
-
+        <div className="absolute right-0 mt-2 w-[min(22rem,calc(100vw-2rem))] max-h-[70vh] overflow-y-auto bg-superficie border border-linea rounded-xl z-50">
+          <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-linea">
+            <p className="font-semibold text-sm">Notificaciones</p>
             {noLeidas > 0 && (
-              <button
-                type="button"
-                onClick={marcarTodas}
-                className="text-xs font-semibold text-blue-400 hover:text-blue-300"
-              >
+              <button type="button" onClick={marcarTodas} className="text-xs font-semibold text-acento hover:text-acento-fuerte">
                 Marcar todas como leídas
               </button>
             )}
           </div>
-
           {notificaciones.length === 0 ? (
-            <p className="p-6 text-center text-sm text-slate-400">
-              No tienes notificaciones.
-            </p>
+            <p className="px-4 py-8 text-center text-sm text-suave">No tienes notificaciones.</p>
           ) : (
-            <div className="divide-y divide-slate-700">
+            <ul className="divide-y divide-linea">
               {notificaciones.map((n) => (
-                <button
-                  type="button"
-                  key={n.id}
-                  onClick={() => !n.leido && marcarLeida(n.id)}
-                  className={`
-                    block
-                    w-full
-                    p-4
-                    text-left
-                    transition
-                    hover:bg-slate-700
-                    ${!n.leido ? "bg-blue-900/20" : ""}
-                  `}
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <p className="font-semibold text-white">
-                      {n.titulo}
-                    </p>
-
-                    {!n.leido && (
-                      <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-blue-400" />
-                    )}
-                  </div>
-
-                  <p className="mt-1 text-sm text-slate-300 line-clamp-2">
-                    {n.mensaje}
-                  </p>
-
-                  <p className="mt-2 text-xs text-slate-500">
-                    {formatearFecha(n.created_at)}
-                  </p>
-                </button>
+                <li key={n.id}>
+                  <button
+                    type="button"
+                    onClick={() => !n.leido && marcarLeida(n.id)}
+                    className={`w-full text-left px-4 py-3 transition-colors hover:bg-fondo ${n.leido ? '' : 'bg-fondo'}`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <p className={`text-sm ${n.leido ? 'text-suave' : 'font-semibold'}`}>{n.titulo}</p>
+                      {!n.leido && <span className="mt-1.5 w-2 h-2 shrink-0 rounded-full bg-acento" aria-label="Sin leer" />}
+                    </div>
+                    <p className="mt-1 text-sm text-suave line-clamp-2">{n.mensaje}</p>
+                    <p className="mt-1.5 text-xs text-tenue">{fechaConHora(n.created_at)}</p>
+                  </button>
+                </li>
               ))}
-            </div>
+            </ul>
           )}
-
         </div>
       )}
-
     </div>
   );
 };

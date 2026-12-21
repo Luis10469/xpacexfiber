@@ -462,3 +462,17 @@ test('un login sin contraseña o sin correo responde 400, no un error del servid
   }
   assert.equal(consultas.length, 0);
 });
+
+test('el resumen del administrador trae lo pendiente en una sola consulta', async () => {
+  respuestas = [[{
+    clientes: 12, planes: 4, tickets: 9, zonas: 6, clientes_activos: 10, solicitudes_nuevas: 3,
+    tickets_abiertos: 2, facturas_pendientes: 5, monto_pendiente: 400000, facturas_vencidas: 1, monto_vencido: 80000,
+  }]];
+  const r = await request('/api/dashboard', { rol: 'admin' });
+  assert.equal(r.status, 200);
+  assert.equal(consultas.length, 1);
+  assert.deepEqual(r.body, {
+    clientes: 12, planes: 4, tickets: 9, zonas: 6, clientes_activos: 10, solicitudes_nuevas: 3,
+    tickets_abiertos: 2, facturas_pendientes: 5, monto_pendiente: 400000, facturas_vencidas: 1, monto_vencido: 80000,
+  });
+});

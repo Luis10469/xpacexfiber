@@ -1,17 +1,28 @@
 import { query } from '../../config/db.js';
 
-export const contarClientes = () => {
-  return query("SELECT COUNT(*) AS total FROM clientes");
-};
-
-export const contarPlanes = () => {
-  return query("SELECT COUNT(*) AS total FROM planes WHERE estado = TRUE");
-};
-
-export const contarTickets = () => {
-  return query("SELECT COUNT(*) AS total FROM tickets");
-};
-
-export const contarZonas = () => {
-  return query("SELECT COUNT(*) AS total FROM zonas");
-};
+// Una sola consulta con todo el resumen del panel. Una factura cuenta como
+// vencida si está marcada así o si sigue pendiente después de su fecha.
+export const resumen = () =>
+  query(`
+    SELECT
+      (SELECT COUNT(*) FROM clientes)                                        AS clientes,
+      (SELECT COUNT(*) FROM clientes WHERE estado = 'activo')                AS clientes_activos,
+      (SELECT COUNT(*) FROM planes WHERE estado = TRUE)                      AS planes,
+      (SELECT COUNT(*) FROM tickets)                                         AS tickets,
+      (SELECT COUNT(*) FROM tickets WHERE estado NOT IN ('Resuelto', 'Cerrado')) AS tickets_abiertos,
+      (SELECT COUNT(*) FROM zonas)                                           AS zonas,
+      (SELECT COUNT(*) FROM solicitudes WHERE estado = 'nueva')              AS solicitudes_nuevas,
+      f.facturas_pendientes, f.monto_pendiente, f.facturas_vencidas, f.monto_vencido
+    FROM (
+      SELECT
+        COUNT(*) FILTER (WHERE estado = 'pendiente' AND (fecha_vencimiento IS NULL OR fecha_vencimiento >= CURRENT_DATE))
+          AS facturas_pendientes,
+        COALESCE(SUM(monto) FILTER (WHERE estado = 'pendiente' AND (fecha_vencimiento IS NULL OR fecha_vencimiento >= CURRENT_DATE)), 0)
+          AS monto_pendiente,
+        COUNT(*) FILTER (WHERE estado = 'vencida' OR (estado = 'pendiente' AND fecha_vencimiento < CURRENT_DATE))
+          AS facturas_vencidas,
+        COALESCE(SUM(monto) FILTER (WHERE estado = 'vencida' OR (estado = 'pendiente' AND fecha_vencimiento < CURRENT_DATE)), 0)
+          AS monto_vencido
+      FROM facturas
+    ) f
+  `);
