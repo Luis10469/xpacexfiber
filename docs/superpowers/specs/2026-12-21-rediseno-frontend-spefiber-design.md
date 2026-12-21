@@ -58,7 +58,7 @@ Base: `fondo`, `superficie`, `texto`, `suave`, `tenue`, `linea`, `acento`, `acen
 leen las variables al dibujar y se redibujan al cambiar de modo. Avisos emergentes (react-hot-toast) con
 `superficie`, `texto` y `linea`.
 
-### Componentes compartidos (`frontend/src/shared/components/ui/`)
+### Componentes compartidos (`frontend/src/shared/components/UI/`)
 
 | Componente | Uso |
 |---|---|
@@ -108,6 +108,19 @@ reemplazan por los de arriba. Íconos: solo `lucide-react`; se quita `react-icon
 - **Base local:** script `backend/scripts/datos-prueba.js` (`npm run db:datos-prueba`) que se niega a
   correr si `DATABASE_URL` no es local. Crea zonas, clientes, facturas, tickets y noticias inventados
   pero verosímiles, con correos `@ejemplo.test`, para ver y probar cada pantalla llena.
+
+## Solicitudes de servicio (agregado el 21 dic, pedido del usuario)
+
+El formulario de Contacto era falso (decía "enviado" sin enviar nada). Ahora hay un módulo real:
+
+- Tabla `solicitudes` (migración `002_solicitudes.sql`, aplicada en local y en Neon; solo agrega).
+- `POST /api/solicitudes` público, con límite de envíos por IP y campo trampa para robots.
+  `instalacion` exige zona con servicio, dirección y teléfono; `contacto` exige mensaje y teléfono o correo.
+- `GET` y `PATCH /api/solicitudes` solo para administración: estados nueva, contactada, instalada,
+  descartada, y nota interna.
+- Pantallas: `/solicitar` (desde Cobertura, "Pedir instalación", y desde cada plan del inicio),
+  Contacto real, y `Solicitudes` en el panel del administrador.
+- `npm run db:migrar` aplica las migraciones pendientes y se puede repetir.
 
 ## Verificación
 

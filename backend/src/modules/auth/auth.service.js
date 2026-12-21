@@ -22,7 +22,12 @@ export const login = async (datos, contexto) => {
   const {
     correo,
     contraseña
-  } = datos;
+  } = datos || {};
+  if (typeof correo !== "string" || !correo.trim() || typeof contraseña !== "string" || !contraseña) {
+    throw new AppError(400, {
+      message: "Escribe tu correo y tu contraseña."
+    });
+  }
   const rows = await repository.buscarUsuarioActivo(correo);
   if (rows.length === 0) {
     await registrarLogin({

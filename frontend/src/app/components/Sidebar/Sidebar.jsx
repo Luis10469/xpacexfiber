@@ -25,6 +25,7 @@ const Sidebar = ({ rol }) => {
 
   const menuAdmin = [
     { path: '/admin', label: '📊 Dashboard', exact: true },
+    { path: '/admin/solicitudes', label: 'Solicitudes' },
     { path: '/admin/usuarios', label: '👤 Usuarios' },
     { path: '/admin/clientes', label: '👥 Clientes' },
     { path: '/admin/planes', label: '📡 Planes' },

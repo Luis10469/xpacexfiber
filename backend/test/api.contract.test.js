@@ -9,6 +9,7 @@ process.env.JWT_SECRET = 'clave-exclusiva-de-pruebas-sin-uso-real';
 process.env.JWT_EXPIRES_IN = '2h';
 process.env.RATE_LIMIT_MAX = '10000';
 process.env.AUTH_RATE_LIMIT_MAX = '10000';
+process.env.SOLICITUD_RATE_LIMIT_MAX = '10000';
 process.env.FRONTEND_URL = 'https://sitio-de-prueba.example.invalid/';
 mock.module('dotenv', { defaultExport: { config() {} } });
 let respuestas = [];
@@ -67,7 +68,7 @@ test('la raíz conserva el contrato de disponibilidad sin consultar SQL', async 
   assert.equal(consultas.length, 0);
 });
 
-for (const ruta of ['clientes', 'usuarios', 'zonas', 'tickets', 'dashboard', 'login-logs', 'noticias', 'reportes', 'facturas']) {
+for (const ruta of ['clientes', 'usuarios', 'zonas', 'tickets', 'dashboard', 'login-logs', 'noticias', 'reportes', 'facturas', 'solicitudes']) {
   test(`${ruta}: rechaza peticiones sin autenticación antes de consultar datos`, async () => {
     assert.equal((await request(`/api/${ruta}`)).status, 401);
     assert.equal(consultas.length, 0);
@@ -368,4 +369,96 @@ test('un cliente responde a su ticket y se conserva la transición de estado', a
   assert.equal(resultado.status, 201);
   assert.deepEqual(consultas[1].params, ['9', 71, 'Mensaje de prueba']);
   assert.equal(consultas.length, 4);
+});
+
+// ---------------------------------------------------------------------------
+// Solicitudes de servicio (formulario público de Cobertura y Contacto)
+// ---------------------------------------------------------------------------
+const solicitudValida = {
+  tipo: 'instalacion', nombre: 'Persona de Prueba', telefono: '300 123 4567',
+  direccion: 'Calle 1 # 2-3', zona_id: 3, plan_id: 2,
+};
+
+test('una solicitud de instalación válida verifica zona y plan activos y se guarda', async () => {
+  respuestas = [[{ id: 3 }], [{ id: 2 }], [{ id: 10, created_at: '2026-12-21T10:00:00Z' }]];
+  const r = await request('/api/solicitudes', { method: 'POST', body: solicitudValida });
+  assert.equal(r.status, 201);
+  assert.equal(r.body.id, 10);
+  assert.match(consultas[0].sql, /FROM zonas WHERE id = @param0 AND estado = TRUE/);
+  assert.match(consultas[1].sql, /FROM planes WHERE id = @param0 AND estado = TRUE/);
+  assert.match(consultas[2].sql, /INSERT INTO solicitudes/);
+  assert.deepEqual(consultas[2].params,
+    ['instalacion', 'Persona de Prueba', '300 123 4567', null, 'Calle 1 # 2-3', 3, 2, null]);
+});
+
+test('una solicitud de instalación sin teléfono ni dirección se rechaza sin consultar', async () => {
+  const r = await request('/api/solicitudes', {
+    method: 'POST', body: { ...solicitudValida, telefono: '', direccion: ' ' },
+  });
+  assert.equal(r.status, 400);
+  assert.ok(r.body.campos.telefono);
+  assert.ok(r.body.campos.direccion);
+  assert.equal(consultas.length, 0);
+});
+
+test('una solicitud para una zona sin servicio no se guarda', async () => {
+  respuestas = [[]];
+  const r = await request('/api/solicitudes', { method: 'POST', body: solicitudValida });
+  assert.equal(r.status, 400);
+  assert.ok(r.body.campos.zona_id);
+  assert.equal(consultas.length, 1);
+});
+
+test('un mensaje de contacto exige mensaje y un medio de respuesta', async () => {
+  const r = await request('/api/solicitudes', {
+    method: 'POST', body: { tipo: 'contacto', nombre: 'Persona de Prueba' },
+  });
+  assert.equal(r.status, 400);
+  assert.ok(r.body.campos.mensaje);
+  assert.ok(r.body.campos.telefono);
+  assert.equal(consultas.length, 0);
+});
+
+test('el campo trampa para robots responde igual pero no guarda nada', async () => {
+  const r = await request('/api/solicitudes', {
+    method: 'POST', body: { ...solicitudValida, sitio_web: 'http://spam.example.invalid' },
+  });
+  assert.equal(r.status, 201);
+  assert.equal(consultas.length, 0);
+});
+
+test('un cliente no puede ver las solicitudes', async () => {
+  const r = await request('/api/solicitudes', { rol: 'cliente' });
+  assert.equal(r.status, 403);
+  assert.equal(consultas.length, 0);
+});
+
+test('el administrador lista solicitudes filtradas por estado', async () => {
+  respuestas = [[{ id: 10, estado: 'nueva' }]];
+  const r = await request('/api/solicitudes?estado=nueva', { rol: 'admin' });
+  assert.equal(r.status, 200);
+  assert.deepEqual(consultas[0].params, ['nueva']);
+});
+
+test('el administrador no puede poner un estado inexistente', async () => {
+  const r = await request('/api/solicitudes/10', { rol: 'admin', method: 'PATCH', body: { estado: 'regalada' } });
+  assert.equal(r.status, 400);
+  assert.equal(consultas.length, 0);
+});
+
+test('el administrador marca una solicitud como contactada con nota', async () => {
+  respuestas = [[{ id: 10, estado: 'contactada', nota: 'Llamar el lunes' }]];
+  const r = await request('/api/solicitudes/10', {
+    rol: 'admin', method: 'PATCH', body: { estado: 'contactada', nota: 'Llamar el lunes' },
+  });
+  assert.equal(r.status, 200);
+  assert.deepEqual(consultas[0].params, ['contactada', 'Llamar el lunes', 10]);
+});
+
+test('un login sin contraseña o sin correo responde 400, no un error del servidor', async () => {
+  for (const body of [{ correo: 'persona@example.invalid' }, { contraseña: 'algo' }, {}]) {
+    const r = await request('/api/auth/login', { method: 'POST', body });
+    assert.equal(r.status, 400);
+  }
+  assert.equal(consultas.length, 0);
 });

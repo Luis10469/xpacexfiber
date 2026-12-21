@@ -104,9 +104,18 @@ const Cobertura = () => {
                     <p className="font-semibold">{zona.nombre}</p>
                     {zona.descripcion && <p className="text-sm text-suave mt-0.5">{zona.descripcion}</p>}
                   </div>
-                  <span className="shrink-0 text-xs font-semibold text-exito bg-exito-suave px-2.5 py-1 rounded-full">
-                    Con servicio
-                  </span>
+                  <div className="shrink-0 flex flex-col items-end gap-2">
+                    <span className="text-xs font-semibold text-exito bg-exito-suave px-2.5 py-1 rounded-full">
+                      Con servicio
+                    </span>
+                    <Link
+                      to="/solicitar"
+                      state={{ zona_id: zona.id }}
+                      className="text-sm font-semibold text-acento hover:text-acento-fuerte"
+                    >
+                      Pedir instalación
+                    </Link>
+                  </div>
                 </li>
               ))}
             </ul>

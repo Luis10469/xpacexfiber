@@ -25,3 +25,14 @@ export const crearLimiteAuth = () =>
     standardHeaders: true,
     legacyHeaders: false,
   });
+
+// Formularios públicos (pedir instalación, contacto): pocos envíos por IP
+// para frenar el spam sin estorbar a una persona real.
+export const crearLimiteSolicitudes = () =>
+  rateLimit({
+    windowMs: minutos(process.env.SOLICITUD_RATE_LIMIT_WINDOW, 15),
+    max: Number(process.env.SOLICITUD_RATE_LIMIT_MAX) || 5,
+    handler: respuesta('Ya recibimos varios envíos desde tu conexión. Espera unos minutos e inténtalo de nuevo.'),
+    standardHeaders: true,
+    legacyHeaders: false,
+  });

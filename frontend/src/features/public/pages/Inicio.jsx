@@ -2,12 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Plus } from 'lucide-react';
 import api from '../../../shared/services/api.js';
-
-const pesos = new Intl.NumberFormat('es-CO', {
-  style: 'currency',
-  currency: 'COP',
-  maximumFractionDigits: 0,
-});
+import { pesos } from '../../../shared/utils/formato.js';
 
 // Lo que la empresa ya promete en sus preguntas frecuentes; nada inventado.
 const compromisos = [
@@ -78,14 +73,15 @@ const TarjetaPlan = ({ plan }) => (
     <p className="text-sm text-suave">{plan.nombre}</p>
     <p className="font-titulo text-4xl mt-1">{plan.velocidad}</p>
     <p className="mt-2 font-semibold">
-      {pesos.format(plan.precio)} <span className="font-normal text-suave">al mes</span>
+      {pesos(plan.precio)} <span className="font-normal text-suave">al mes</span>
     </p>
     {plan.descripcion && <p className="text-sm text-tenue mt-3 leading-relaxed">{plan.descripcion}</p>}
     <Link
-      to="/contacto"
-      className="mt-6 text-sm font-semibold text-acento hover:text-acento-fuerte transition-colors"
+      to="/solicitar"
+      state={{ plan_id: plan.id }}
+      className="mt-auto pt-6 text-sm font-semibold text-acento hover:text-acento-fuerte transition-colors"
     >
-      Quiero este plan →
+      Pedir este plan
     </Link>
   </article>
 );
@@ -122,8 +118,8 @@ const Planes = () => {
     );
   }
   return (
-    <div className="grid md:grid-cols-3 gap-4">
-      {planes.slice(0, 3).map((plan) => (
+    <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      {planes.slice(0, 4).map((plan) => (
         <TarjetaPlan key={plan.id} plan={plan} />
       ))}
     </div>

@@ -27,10 +27,22 @@ import Reportes from '../features/reportes/pages/AdminReportes.jsx';
 import Facturacion from '../features/facturacion/pages/AdminFacturacion.jsx';
 import ForgotPassword from '../features/auth/pages/ForgotPassword.jsx';
 import ResetPassword from '../features/auth/pages/ResetPassword.jsx';
+import SolicitarServicio from '../features/solicitudes/pages/SolicitarServicio.jsx';
+import AdminSolicitudes from '../features/solicitudes/pages/AdminSolicitudes.jsx';
 function App() {
   return (
     <BrowserRouter>
-      <Toaster position="top-right" />
+      <Toaster
+        position="top-right"
+        toastOptions={{
+          style: {
+            background: 'var(--superficie)',
+            color: 'var(--texto)',
+            border: '1px solid var(--linea)',
+            fontSize: '14px',
+          },
+        }}
+      />
       <Routes>
         {/* Rutas públicas */}
               <Route element={<PublicLayout />}>
@@ -39,6 +51,7 @@ function App() {
               <Route path="/cobertura" element={<Cobertura />} />
               <Route path="/planes" element={<Planes />} />
               <Route path="/contacto" element={<Contacto />} />
+              <Route path="/solicitar" element={<SolicitarServicio />} />
               <Route path="/faq" element={<FAQ />} />
               <Route path="/login" element={<Login />} />
               <Route path="/registro" element={<Registro />} />
@@ -60,6 +73,7 @@ function App() {
         {/* Rutas admin */}
            <Route path="/admin" element={<AdminLayout />}>
             <Route index element={<AdminDashboard />} />
+            <Route path="solicitudes" element={<AdminSolicitudes />} />
             <Route path="clientes" element={<Clientes />} />
             <Route path="usuarios" element={<Usuarios />} />
             <Route path="planes" element={<PlanesAdmin />} />

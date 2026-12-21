@@ -123,3 +123,9 @@ política ni implica que se haya realizado un despliegue.
 - [ ] `GET /` del backend responde en producción
 - [ ] `VITE_API_URL` configurada en Vercel apuntando al backend de Render
 - [ ] Login funcionando end-to-end contra la URL pública
+
+## Cambios de base de datos (migraciones)
+
+Las bases ya creadas se actualizan con `npm run db:migrar` (desde `backend/`, con `DATABASE_URL` de la base que se quiere actualizar). Aplica en orden los archivos de `database/postgres/migraciones/` que falten y los anota en la tabla `migraciones`; repetirlo no hace nada. Ninguna migración borra datos.
+
+- `002_solicitudes.sql`: solicitudes de instalación y mensajes de contacto del sitio (aplicada en Neon el 21 dic 2026).
