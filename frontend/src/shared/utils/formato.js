@@ -15,8 +15,18 @@ const fechaHora = new Intl.DateTimeFormat('es-CO', {
   minute: '2-digit',
 });
 
+// "AAAA-MM-DD" (fecha sin hora) se lee como día local: new Date('2026-12-18')
+// sería la medianoche UTC, que en Colombia todavía es el 17.
+const aFecha = (valor) => {
+  if (typeof valor === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(valor)) {
+    const [a, m, d] = valor.split('-').map(Number);
+    return new Date(a, m - 1, d);
+  }
+  return new Date(valor);
+};
+
 /** "21 dic 2026" */
-export const fecha = (valor) => (valor ? fechaCorta.format(new Date(valor)) : '');
+export const fecha = (valor) => (valor ? fechaCorta.format(aFecha(valor)) : '');
 
 /** "21 dic, 3:40 p. m." */
 export const fechaConHora = (valor) => (valor ? fechaHora.format(new Date(valor)) : '');

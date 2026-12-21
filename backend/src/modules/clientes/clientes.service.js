@@ -1,6 +1,7 @@
 import * as repository from './clientes.repository.js';
 import bcrypt from "bcryptjs";
 import { AppError } from '../../errors/AppError.js';
+import { esFechaISO } from '../../utils/fechas.js';
 
 const ESTADOS = ['activo', 'suspendido', 'cancelado'];
 const CORREO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -122,11 +123,7 @@ export const actualizarFechaInstalacion = async (id, datos, usuario) => {
     password,
     motivo
   } = datos;
-  const fecha = typeof fecha_instalacion === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(fecha_instalacion)
-    ? new Date(`${fecha_instalacion}T00:00:00Z`)
-    : null;
-  // Rechaza fechas imposibles (2026-13-45, 2026-02-30), que Date corregiría en silencio.
-  const valida = fecha && !Number.isNaN(fecha.getTime()) && fecha.toISOString().slice(0, 10) === fecha_instalacion;
+  const valida = esFechaISO(fecha_instalacion);
   if (!valida) {
     throw new AppError(400, {
       message: "Elige una fecha de instalación válida."

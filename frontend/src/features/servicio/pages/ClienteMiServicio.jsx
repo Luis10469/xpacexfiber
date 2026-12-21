@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import api from "../../../shared/services/api.js";
+import { fecha } from "../../../shared/utils/formato.js";
 import {
   Radio,
   CheckCircle2,
@@ -55,11 +56,7 @@ const estadoInfo = (estado) =>
     mensaje: "No se pudo determinar el estado de tu servicio.",
   };
 
-const formatearFecha = (fecha) => {
-  if (!fecha) return "Pendiente de instalación";
-
-  return new Date(fecha).toLocaleDateString("es-CO");
-};
+const formatearFecha = (valor) => (valor ? fecha(valor) : "Pendiente de instalación");
 
 const formatearPrecio = (precio) => {
   if (precio === null || precio === undefined) return "—";

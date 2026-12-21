@@ -16,6 +16,11 @@ dotenv.config();
 pg.types.setTypeParser(pg.types.builtins.INT8, (valor) => Number.parseInt(valor, 10));
 pg.types.setTypeParser(pg.types.builtins.NUMERIC, (valor) => Number.parseFloat(valor));
 
+// DATE (fecha sin hora: emisión, vencimiento, instalación) se entrega tal cual,
+// "AAAA-MM-DD". Como Date sería la medianoche del servidor: en Render (UTC) un
+// navegador en Colombia (UTC-5) mostraría el día anterior.
+pg.types.setTypeParser(pg.types.builtins.DATE, (valor) => valor);
+
 let pool = null;
 
 const crearPool = () => {

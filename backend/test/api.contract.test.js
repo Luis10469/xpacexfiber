@@ -559,3 +559,45 @@ test('una fecha de instalación inválida responde 400 sin consultar la base', a
   assert.equal(r.status, 400);
   assert.equal(consultas.length, 0);
 });
+
+test('una factura con fecha de emisión imposible responde 400 sin consultar la base', async () => {
+  const r = await request('/api/facturas', { rol: 'admin', method: 'POST', body: { cliente_id: 8, monto: 80000, fecha_emision: '2026-02-30' } });
+  assert.equal(r.status, 400);
+  assert.equal(consultas.length, 0);
+});
+
+test('una factura que vence antes de emitirse responde 400 sin consultar la base', async () => {
+  const r = await request('/api/facturas', {
+    rol: 'admin', method: 'POST', body: { cliente_id: 8, monto: 80000, fecha_emision: '2026-12-10', fecha_vencimiento: '2026-12-01' },
+  });
+  assert.equal(r.status, 400);
+  assert.equal(consultas.length, 0);
+});
+
+test('publicar una factura inserta, numera y avisa dentro de una sola transacción', async () => {
+  respuestas = [
+    [{ cliente_id: 8, usuario_id: 71, nombre: 'Ana', correo: 'ana@ejemplo.test' }], // cliente
+    [], // sin duplicadas
+    [], [{ id: 40 }], [{ id: 40, numero: 'FAC-00040' }], [], [], // BEGIN, INSERT, UPDATE, aviso, COMMIT
+  ];
+  const r = await request('/api/facturas', {
+    rol: 'admin', method: 'POST',
+    body: { cliente_id: 8, monto: 80000, periodo: 'Diciembre 2026', fecha_emision: '2026-12-01', fecha_vencimiento: '2026-12-11' },
+  });
+  assert.equal(r.status, 201);
+  const primeras = consultas.map((c) => c.sql.trim().split(/\s+/)[0].toUpperCase());
+  assert.deepEqual(primeras, ['SELECT', 'SELECT', 'BEGIN', 'INSERT', 'UPDATE', 'INSERT', 'COMMIT']);
+});
+
+test('si falla el aviso al cliente, la factura no queda creada (ROLLBACK)', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  respuestas = [
+    [{ cliente_id: 8, usuario_id: 71, nombre: 'Ana', correo: 'ana@ejemplo.test' }], [],
+    [], [{ id: 41 }], [{ id: 41, numero: 'FAC-00041' }], new Error('fallo simulado'), [],
+  ];
+  const r = await request('/api/facturas', {
+    rol: 'admin', method: 'POST', body: { cliente_id: 8, monto: 80000, periodo: 'Diciembre 2026', fecha_emision: '2026-12-01' },
+  });
+  assert.equal(r.status, 500);
+  assert.equal(consultas.at(-1).sql, 'ROLLBACK');
+});

@@ -1,4 +1,7 @@
-import { query } from '../../config/db.js';
+import { query, transaccion } from '../../config/db.js';
+
+// Ejecuta fn(q) en una transacción; insertar, asignarNumero y notificarPublicacion aceptan `q`.
+export const enTransaccion = (fn) => transaccion(fn);
 
 export const obtenerFacturas = async (filtros = {}) => {
   const {
@@ -131,8 +134,8 @@ export const buscarDuplicadas = (clienteId, periodo) => {
   return query(`SELECT id, numero FROM facturas WHERE cliente_id = @param0 AND periodo = @param1`, [clienteId, periodo]);
 };
 
-export const insertar = (clienteId, plan_id, montoNumerico, fecha_emision, fecha_vencimiento, periodo, concepto, estado) => {
-  return query(`
+export const insertar = (clienteId, plan_id, montoNumerico, fecha_emision, fecha_vencimiento, periodo, concepto, estado, q = query) => {
+  return q(`
     INSERT INTO facturas
     (
       cliente_id,
@@ -159,8 +162,8 @@ export const insertar = (clienteId, plan_id, montoNumerico, fecha_emision, fecha
     `, [clienteId, plan_id || null, montoNumerico, fecha_emision, fecha_vencimiento || null, periodo || null, concepto || null, estado]);
 };
 
-export const asignarNumero = facturaId => {
-  return query(`
+export const asignarNumero = (facturaId, q = query) => {
+  return q(`
     UPDATE facturas
     SET numero = 'FAC-' || LPAD(id::text, GREATEST(5, LENGTH(id::text)), '0')
     WHERE id = @param0
@@ -168,8 +171,8 @@ export const asignarNumero = facturaId => {
     `, [facturaId]);
 };
 
-export const notificarPublicacion = (cliente, factura, periodoTexto, montoFormateado) => {
-  return query(`
+export const notificarPublicacion = (cliente, factura, periodoTexto, montoFormateado, q = query) => {
+  return q(`
     INSERT INTO notificaciones
     (
       usuario_id,

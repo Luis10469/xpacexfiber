@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import api from "../../../shared/services/api.js";
+import { fecha } from "../../../shared/utils/formato.js";
 import { Receipt, Clock, CheckCircle2, AlertTriangle, XCircle, Calendar } from "lucide-react";
 
 const ESTADO_INFO = {
@@ -12,11 +13,7 @@ const ESTADO_INFO = {
 const estadoInfo = (estado) =>
   ESTADO_INFO[estado] || { label: estado || "-", icon: Clock, clase: "bg-slate-500/20 text-slate-400" };
 
-const formatearFecha = (fecha) => {
-  if (!fecha) return "-";
-
-  return new Date(fecha).toLocaleDateString("es-CO");
-};
+const formatearFecha = (valor) => (valor ? fecha(valor) : "-");
 
 const formatearMonto = (monto) =>
   `$${Number(monto || 0).toLocaleString("es-CO")}`;
