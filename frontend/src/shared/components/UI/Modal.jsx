@@ -8,13 +8,17 @@ import { X } from 'lucide-react';
 const Modal = ({ abierto, onCerrar, titulo, descripcion, children, pie, ancho = 'max-w-lg' }) => {
   const idTitulo = useId();
   const caja = useRef(null);
+  // onCerrar suele ser una función nueva en cada render; se guarda en una
+  // referencia para que el efecto no se repita (y no robe el foco) al teclear.
+  const cerrar = useRef(onCerrar);
+  cerrar.current = onCerrar;
 
   useEffect(() => {
     if (!abierto) return undefined;
     const anterior = document.activeElement;
     caja.current?.focus();
     const alTeclear = (e) => {
-      if (e.key === 'Escape') onCerrar?.();
+      if (e.key === 'Escape') cerrar.current?.();
     };
     document.addEventListener('keydown', alTeclear);
     const overflow = document.body.style.overflow;
@@ -24,7 +28,7 @@ const Modal = ({ abierto, onCerrar, titulo, descripcion, children, pie, ancho = 
       document.body.style.overflow = overflow;
       anterior?.focus?.();
     };
-  }, [abierto, onCerrar]);
+  }, [abierto]);
 
   if (!abierto) return null;
 
