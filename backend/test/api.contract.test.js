@@ -133,7 +133,7 @@ test('una falla de SQL conserva una respuesta de error, no un array vacío', asy
 test('el registro rechaza correos existentes sin insertar registros', async () => {
   respuestas = [[{ id: 1 }]];
   assert.deepEqual(await request('/api/auth/register', {
-    method: 'POST', body: { correo: 'prueba@example.invalid' },
+    method: 'POST', body: { nombre: 'Prueba', correo: 'prueba@example.invalid', contraseña: 'password-de-prueba' },
   }), { status: 400, body: { message: 'El correo ya está registrado' } });
   assert.equal(consultas.length, 1);
 });
@@ -643,4 +643,40 @@ test('un técnico que no es un número responde 400 sin escribir', async () => {
   const r = await request('/api/tickets/9', { rol: 'admin', method: 'PUT', body: { tecnico_id: 'abc' } });
   assert.equal(r.status, 400);
   assert.ok(consultas.every(({ sql }) => !/UPDATE|INSERT/.test(sql)));
+});
+
+for (const [caso, cuerpo] of [
+  ['contraseña corta', { nombre: 'Prueba', correo: 'prueba@example.invalid', contraseña: '1234567' }],
+  ['sin contraseña', { nombre: 'Prueba', correo: 'prueba@example.invalid' }],
+  ['correo inválido', { nombre: 'Prueba', correo: 'no-es-correo', contraseña: 'password-de-prueba' }],
+  ['sin nombre', { nombre: '  ', correo: 'prueba@example.invalid', contraseña: 'password-de-prueba' }],
+]) {
+  test(`el registro público rechaza ${caso} sin consultar la base`, async () => {
+    const r = await request('/api/auth/register', { method: 'POST', body: cuerpo });
+    assert.equal(r.status, 400);
+    assert.equal(consultas.length, 0);
+  });
+}
+
+test('restablecer con una contraseña corta responde 400 sin consultar la base', async () => {
+  const r = await request('/api/auth/reset-password', { method: 'POST', body: { token: 'x', contraseña: '123' } });
+  assert.equal(r.status, 400);
+  assert.match(r.body.message, /8 caracteres/);
+  assert.equal(consultas.length, 0);
+});
+
+test('crear una cuenta desde el panel valida rol y contraseña antes de escribir', async () => {
+  let r = await request('/api/usuarios', { rol: 'admin', method: 'POST', body: { nombre: 'Prueba', correo: 'p@example.invalid', contraseña: 'password-de-prueba', rol: 'superadmin' } });
+  assert.equal(r.status, 400);
+  r = await request('/api/usuarios', { rol: 'admin', method: 'POST', body: { nombre: 'Prueba', correo: 'p@example.invalid', rol: 'tecnico' } });
+  assert.equal(r.status, 400);
+  assert.equal(consultas.length, 0);
+});
+
+test('un administrador no puede quitarse su propio rol ni desactivarse', async () => {
+  const sesion = await request('/api/usuarios/71', { rol: 'admin', method: 'PUT', body: { nombre: 'Yo', rol: 'admin', estado: false } });
+  assert.equal(sesion.status, 400);
+  const rol = await request('/api/usuarios/71', { rol: 'admin', method: 'PUT', body: { nombre: 'Yo', rol: 'cliente', estado: true } });
+  assert.equal(rol.status, 400);
+  assert.equal(consultas.length, 0);
 });

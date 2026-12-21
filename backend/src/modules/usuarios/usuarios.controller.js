@@ -18,7 +18,7 @@ export const createUsuario = async (req, res) => {
 };
 export const updateUsuario = async (req, res) => {
   try {
-    const resultado = await service.updateUsuario(req.params.id, req.body);
+    const resultado = await service.updateUsuario(req.params.id, req.body, req.user);
     return res.status(200).json(resultado);
   } catch (error) {
     return responderError(res, error, "Error al actualizar el usuario");

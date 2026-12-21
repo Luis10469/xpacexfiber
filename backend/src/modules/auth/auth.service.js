@@ -9,6 +9,7 @@ import { AppError } from '../../errors/AppError.js';
 import { escapeHtml } from '../../utils/escapeHtml.js';
 import { obtenerUrlFrontend } from '../../config/frontend.js';
 
+import { datosCuenta, validarContrasena } from '../../utils/cuentas.js';
 dotenv.config();
 
 // Mismo mensaje si el correo no existe o la contraseña está mal: así nadie
@@ -110,13 +111,8 @@ export const login = async (datos, contexto) => {
     }
   };
 };
-export const register = async datos => {
-  const {
-    nombre,
-    correo,
-    contraseña,
-    telefono
-  } = datos;
+export const register = async (datos = {}) => {
+  const { nombre, correo, contraseña, telefono } = datosCuenta(datos);
   const existe = await repository.buscarCorreo(correo);
   if (existe.length > 0) {
     throw new AppError(400, {
@@ -189,11 +185,12 @@ export const recoverPassword = async datos => {
     message: RESPUESTA_RECUPERACION
   };
 };
-export const resetPassword = async datos => {
+export const resetPassword = async (datos = {}) => {
   const {
     token,
     contraseña
   } = datos;
+  validarContrasena(contraseña);
   try {
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
     if (decoded.proposito !== "password_reset") throw new Error("No es un token de recuperación");

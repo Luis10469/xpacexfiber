@@ -1,18 +1,17 @@
 import * as repository from './usuarios.repository.js';
 import bcrypt from "bcryptjs";
 import { AppError } from '../../errors/AppError.js';
+import { ROLES, datosCuenta, datosEdicion } from '../../utils/cuentas.js';
 export const getUsuarios = async () => {
   const rows = await repository.listar();
   return rows;
 };
-export const createUsuario = async datos => {
-  const {
-    nombre,
-    correo,
-    contraseña,
-    telefono,
-    rol
-  } = datos;
+export const createUsuario = async (datos = {}) => {
+  const { nombre, correo, contraseña, telefono } = datosCuenta(datos);
+  const rol = datos.rol || 'cliente';
+  if (!ROLES.includes(rol)) {
+    throw new AppError(400, { message: 'Elige un rol: administrador, técnico o cliente.', campos: { rol: 'Rol no válido.' } });
+  }
   const existe = await repository.buscarCorreo(correo);
   if (existe.length > 0) {
     throw new AppError(400, {
@@ -25,13 +24,12 @@ export const createUsuario = async datos => {
     message: "Usuario creado correctamente."
   };
 };
-export const updateUsuario = async (id, datos) => {
-  const {
-    nombre,
-    telefono,
-    rol,
-    estado
-  } = datos;
+export const updateUsuario = async (id, datos = {}, usuarioActual = {}) => {
+  const { nombre, telefono, rol, estado } = datosEdicion(datos);
+  // Evita que el administrador se deje a sí mismo sin acceso al panel.
+  if (Number(id) === Number(usuarioActual.id) && (rol !== 'admin' || !estado)) {
+    throw new AppError(400, { message: 'No puedes quitarte el rol de administrador ni desactivar tu propia cuenta.' });
+  }
   await repository.actualizar(nombre, telefono, rol, estado, id);
   return {
     message: "Usuario actualizado correctamente."
