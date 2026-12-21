@@ -1,743 +1,176 @@
-import { useEffect, useState } from "react";
-import api from "../../../shared/services/api.js";
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ChevronRight, Plus, Search } from 'lucide-react';
+import api from '../../../shared/services/api.js';
+import EncabezadoPagina from '../../../shared/components/UI/EncabezadoPagina.jsx';
+import Boton from '../../../shared/components/UI/Boton.jsx';
+import EstadoCliente from '../components/EstadoCliente.jsx';
+import ClienteFicha from '../components/ClienteFicha.jsx';
+import NuevoClienteModal from '../components/NuevoClienteModal.jsx';
 
-import ClienteToolbar from "../components/ClienteToolbar.jsx";
-import ClienteModal from "../components/ClienteModal.jsx";
+const PESTANAS = [
+  { id: 'todos', texto: 'Todos' },
+  { id: 'activo', texto: 'Activos' },
+  { id: 'suspendido', texto: 'Suspendidos' },
+  { id: 'cancelado', texto: 'Cancelados' },
+];
+
+const normalizar = (t) =>
+  (t || '')
+    .toString()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
 
 const Clientes = () => {
-  const [clientes, setClientes] = useState([]);
+  const [clientes, setClientes] = useState(null);
+  const [errorCarga, setErrorCarga] = useState(false);
   const [planes, setPlanes] = useState([]);
   const [zonas, setZonas] = useState([]);
+  const [pestana, setPestana] = useState('todos');
+  const [busqueda, setBusqueda] = useState('');
+  const [seleccionado, setSeleccionado] = useState(null);
+  const [creando, setCreando] = useState(false);
 
-  // ==========================
-  // SELECCIÓN
-  // ==========================
-  const [clienteSeleccionado, setClienteSeleccionado] = useState(null);
-
-  // ==========================
-  // MODAL
-  // ==========================
-  const [mostrarModal, setMostrarModal] = useState(false);
-  const [modoEdicion, setModoEdicion] = useState(false);
-
-  // ==========================
-  // FORMULARIO
-  // ==========================
-  const [formulario, setFormulario] = useState({
-    usuario_id: "",
-    nombre: "",
-    correo: "",
-    telefono: "",
-    plan_id: "",
-    zona_id: "",
-    direccion: "",
-    estado: "activo",
-    dia_facturacion: "",
-    dias_vencimiento: "",
-  });
-
-  // ==========================
-  // CARGA DE DATOS
-  // ==========================
-  const cargarClientes = async () => {
-    try {
-      const { data } = await api.get("/clientes");
-      setClientes(data);
-    } catch (error) {
-      console.error("Error cargando clientes:", error);
-    }
-  };
-
-  const cargarPlanes = async () => {
-    try {
-      const { data } = await api.get("/planes");
-      setPlanes(data);
-    } catch (error) {
-      console.error("Error cargando planes:", error);
-    }
-  };
-
-  const cargarZonas = async () => {
-    try {
-      const { data } = await api.get("/zonas");
-      setZonas(data);
-    } catch (error) {
-      console.error("Error cargando zonas:", error);
-    }
-  };
-
-  useEffect(() => {
-    cargarClientes();
-    cargarPlanes();
-    cargarZonas();
+  const cargar = useCallback(() => {
+    setErrorCarga(false);
+    api
+      .get('/clientes')
+      .then(({ data }) => setClientes(data))
+      .catch(() => setErrorCarga(true));
   }, []);
 
-  // ==========================
-  // FUNCIONES
-  // ==========================
+  useEffect(() => {
+    cargar();
+    api.get('/planes').then(({ data }) => setPlanes(data)).catch(() => {});
+    api.get('/zonas').then(({ data }) => setZonas(data)).catch(() => {});
+  }, [cargar]);
 
-  const abrirNuevoCliente = () => {
-    setModoEdicion(false);
-    setClienteSeleccionado(null);
-
-    setFormulario({
-      usuario_id: "",
-      nombre: "",
-      correo: "",
-      telefono: "",
-      plan_id: "",
-      zona_id: "",
-      direccion: "",
-      estado: "activo",
-      dia_facturacion: "",
-      dias_vencimiento: "",
+  const conteo = useMemo(() => {
+    const c = { todos: clientes?.length ?? 0, activo: 0, suspendido: 0, cancelado: 0 };
+    clientes?.forEach((x) => {
+      if (c[x.estado] !== undefined) c[x.estado] += 1;
     });
+    return c;
+  }, [clientes]);
 
-    setMostrarModal(true);
-  };
+  const visibles = useMemo(() => {
+    if (!clientes) return null;
+    const q = normalizar(busqueda.trim());
+    return clientes.filter(
+      (c) =>
+        (pestana === 'todos' || c.estado === pestana) &&
+        (!q ||
+          normalizar(`${c.nombre} ${c.correo} ${c.telefono} ${c.direccion} ${c.nombre_zona} ${c.codigo_contrato}`).includes(q))
+    );
+  }, [clientes, pestana, busqueda]);
 
-  const editarCliente = (cliente) => {
-    setModoEdicion(true);
-
-    setClienteSeleccionado(cliente);
-
-    setFormulario({
-      id: cliente.id,
-      usuario_id: cliente.usuario_id,
-      nombre: cliente.nombre ?? "",
-      correo: cliente.correo ?? "",
-      telefono: cliente.telefono ?? "",
-      plan_id: cliente.plan_id ?? "",
-      zona_id: cliente.zona_id ?? "",
-      direccion: cliente.direccion ?? "",
-      estado: cliente.estado ?? "activo",
-      fecha_instalacion: cliente.fecha_instalacion ?? "",
-      dia_facturacion: cliente.dia_facturacion ?? "",
-      dias_vencimiento: cliente.dias_vencimiento ?? "",
-    });
-
-    setMostrarModal(true);
-  };
-
-  const suspenderCliente = (id) => {
-    console.log("Función de suspensión pendiente", id);
-  };
-
-  const guardarCliente = async () => {
-    try {
-      if (modoEdicion) {
-        await api.put(
-          `/clientes/${clienteSeleccionado.id}`,
-          formulario
-        );
-      } else {
-        await api.post(
-          "/clientes",
-          formulario
-        );
-      }
-
-      setMostrarModal(false);
-
-      setFormulario({
-        usuario_id: "",
-        nombre: "",
-        correo: "",
-        telefono: "",
-        plan_id: "",
-        zona_id: "",
-        direccion: "",
-        estado: "activo",
-        dia_facturacion: "",
-        dias_vencimiento: "",
-      });
-
-      setClienteSeleccionado(null);
-
-      await cargarClientes();
-
-    } catch (error) {
-      console.error(error);
-
-      alert(
-        error.response?.data?.message ||
-        "Ocurrió un error"
-      );
-    }
-  };
-
-  // ==========================
-  // FECHA
-  // ==========================
-
-  const formatearFecha = (fecha) => {
-    if (!fecha) return "Sin fecha";
-
-    const fechaValida = new Date(fecha);
-
-    if (Number.isNaN(fechaValida.getTime())) {
-      return "Sin fecha";
-    }
-
-    return fechaValida.toLocaleDateString("es-CO");
+  const alGuardar = () => {
+    setSeleccionado(null);
+    setCreando(false);
+    cargar();
   };
 
   return (
-    <div className="w-full min-w-0">
+    <div>
+      <EncabezadoPagina titulo="Clientes" descripcion="Las personas y negocios con servicio. Toca un cliente para ver o cambiar sus datos.">
+        <Boton onClick={() => setCreando(true)}>
+          <Plus size={16} /> Nuevo cliente
+        </Boton>
+      </EncabezadoPagina>
 
-      {/* =====================================================
-          ENCABEZADO
-      ===================================================== */}
-
-      <div
-        className="
-          mb-6
-          flex
-          flex-col
-          gap-5
-
-          lg:mb-8
-          lg:flex-row
-          lg:items-center
-          lg:justify-between
-        "
-      >
-
-        {/* TÍTULO */}
-
-        <div className="min-w-0">
-
-          <p
-            className="
-              text-blue-400
-              uppercase
-              text-xs
-              sm:text-sm
-              font-semibold
-              tracking-widest
-            "
-          >
-            Administración
-          </p>
-
-          <h1
-            className="
-              mt-1
-              text-2xl
-              sm:text-3xl
-              lg:text-4xl
-              font-bold
-              text-white
-              break-words
-            "
-          >
-            Gestión de Clientes
-          </h1>
-
-          <p
-            className="
-              mt-2
-              max-w-2xl
-              text-sm
-              sm:text-base
-              text-slate-400
-            "
-          >
-            Administra todos los clientes registrados en WiFiConnect.
-          </p>
-
+      {errorCarga && (
+        <div className="text-sm mb-6">
+          <p className="text-peligro">No se pudieron cargar los clientes.</p>
+          <Boton variante="secundario" tamano="sm" className="mt-3" onClick={cargar}>Reintentar</Boton>
         </div>
+      )}
 
-
-        {/* =================================================
-            BOTONES
-        ================================================= */}
-
-        <div
-          className="
-            w-full
-            lg:w-auto
-            shrink-0
-          "
-        >
-
-          <ClienteToolbar
-            abrirNuevoCliente={abrirNuevoCliente}
-            editarCliente={editarCliente}
-            suspenderCliente={suspenderCliente}
-            clienteSeleccionado={clienteSeleccionado}
-          />
-
-        </div>
-
-      </div>
-
-
-      {/* =====================================================
-          MODAL
-      ===================================================== */}
-
-      <ClienteModal
-        mostrarModal={mostrarModal}
-        modoEdicion={modoEdicion}
-        formulario={formulario}
-        setFormulario={setFormulario}
-        guardarCliente={guardarCliente}
-        setMostrarModal={setMostrarModal}
-        planes={planes}
-        zonas={zonas}
-        recargarClientes={cargarClientes}
-      />
-
-
-      {/* =====================================================
-          CONTENEDOR DE CLIENTES
-      ===================================================== */}
-
-      <div
-        className="
-          overflow-hidden
-          rounded-2xl
-          border
-          border-slate-700
-          bg-slate-800
-          shadow-2xl
-        "
-      >
-
-        {/* =================================================
-            VISTA ESCRITORIO / TABLET
-        ================================================= */}
-
-        <div className="hidden md:block">
-
-          <div className="w-full overflow-x-auto">
-
-            <table className="w-full min-w-[1100px]">
-
-              <thead className="bg-slate-700">
-
-                <tr className="text-left text-white">
-
-                  <th className="p-4 whitespace-nowrap">
-                    Código
-                  </th>
-
-                  <th className="p-4 whitespace-nowrap">
-                    Nombre
-                  </th>
-
-                  <th className="p-4 whitespace-nowrap">
-                    Correo
-                  </th>
-
-                  <th className="p-4 whitespace-nowrap">
-                    Teléfono
-                  </th>
-
-                  <th className="p-4 whitespace-nowrap">
-                    Plan
-                  </th>
-
-                  <th className="p-4 whitespace-nowrap">
-                    Zona
-                  </th>
-
-                  <th className="p-4 whitespace-nowrap">
-                    Dirección
-                  </th>
-
-                  <th className="p-4 whitespace-nowrap">
-                    Instalación
-                  </th>
-
-                  <th className="p-4 whitespace-nowrap">
-                    Estado
-                  </th>
-
-                </tr>
-
-              </thead>
-
-
-              <tbody>
-
-                {clientes.length === 0 ? (
-
-                  <tr>
-
-                    <td
-                      colSpan="9"
-                      className="
-                        p-10
-                        text-center
-                        text-slate-400
-                      "
-                    >
-                      No hay clientes registrados.
-                    </td>
-
-                  </tr>
-
-                ) : (
-
-                  clientes.map((c) => (
-
-                    <tr
-                      key={c.id}
-                      onClick={() =>
-                        setClienteSeleccionado(c)
-                      }
-                      className={`
-                        cursor-pointer
-                        border-t
-                        border-slate-700
-                        transition
-
-                        ${
-                          clienteSeleccionado?.id === c.id
-                            ? "bg-blue-900/40"
-                            : "hover:bg-slate-700"
-                        }
-                      `}
-                    >
-
-                      <td className="p-4 font-mono text-slate-200">
-                        {c.codigo_contrato}
-                      </td>
-
-                      <td className="p-4 font-semibold text-white">
-                        {c.nombre}
-                      </td>
-
-                      <td className="p-4 text-slate-300">
-                        {c.correo}
-                      </td>
-
-                      <td className="p-4 text-slate-300">
-                        {c.telefono}
-                      </td>
-
-                      <td className="p-4 text-slate-300">
-                        {c.nombre_plan}
-                      </td>
-
-                      <td className="p-4 text-slate-300">
-                        {c.nombre_zona}
-                      </td>
-
-                      <td className="p-4 text-slate-300">
-                        {c.direccion}
-                      </td>
-
-                      <td className="p-4 text-slate-300 whitespace-nowrap">
-                        {formatearFecha(
-                          c.fecha_instalacion
-                        )}
-                      </td>
-
-                      <td className="p-4">
-
-                        <span
-                          className={`
-                            inline-flex
-                            rounded-full
-                            px-3
-                            py-1
-                            text-xs
-                            font-bold
-
-                            ${
-                              c.estado === "activo"
-                                ? "bg-green-500/20 text-green-400"
-                                : "bg-red-500/20 text-red-400"
-                            }
-                          `}
-                        >
-                          {c.estado}
-                        </span>
-
-                      </td>
-
-                    </tr>
-
-                  ))
-
-                )}
-
-              </tbody>
-
-            </table>
-
+      {clientes?.length > 0 && (
+        <>
+          <div className="flex gap-1 overflow-x-auto border-b border-linea mb-4" role="tablist">
+            {PESTANAS.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                role="tab"
+                aria-selected={pestana === p.id}
+                onClick={() => setPestana(p.id)}
+                className={`px-3 py-2 text-sm whitespace-nowrap border-b-2 -mb-px transition-colors ${
+                  pestana === p.id ? 'border-acento text-texto font-semibold' : 'border-transparent text-suave hover:text-texto'
+                }`}
+              >
+                {p.texto} <span className="text-tenue font-normal">{conteo[p.id]}</span>
+              </button>
+            ))}
           </div>
+          <label className="relative block sm:w-96 mb-4">
+            <span className="sr-only">Buscar cliente</span>
+            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-tenue" />
+            <input
+              type="search"
+              value={busqueda}
+              onChange={(e) => setBusqueda(e.target.value)}
+              placeholder="Nombre, teléfono, dirección o contrato"
+              className="w-full bg-superficie border border-linea rounded-lg pl-9 pr-3 py-2 text-sm placeholder:text-tenue focus:outline-none focus:border-acento"
+            />
+          </label>
+        </>
+      )}
 
+      {!errorCarga && clientes === null && <div className="h-72 rounded-xl bg-superficie border border-linea animate-pulse" />}
+
+      {clientes?.length === 0 && (
+        <div className="bg-superficie border border-linea rounded-xl px-6 py-10 text-center">
+          <p className="font-semibold">Todavía no hay clientes.</p>
+          <p className="text-suave text-sm mt-1">Cuando instales el primer servicio, regístralo con "Nuevo cliente".</p>
         </div>
-
-
-        {/* =================================================
-            VISTA MÓVIL
-        ================================================= */}
-
-        <div className="block md:hidden">
-
-          {clientes.length === 0 ? (
-
-            <div
-              className="
-                p-8
-                text-center
-                text-slate-400
-              "
-            >
-              No hay clientes registrados.
-            </div>
-
-          ) : (
-
-            <div className="divide-y divide-slate-700">
-
-              {clientes.map((c) => {
-
-                const seleccionado =
-                  clienteSeleccionado?.id === c.id;
-
-                return (
-
-                  <article
-                    key={c.id}
-                    onClick={() =>
-                      setClienteSeleccionado(c)
-                    }
-                    className={`
-                      cursor-pointer
-                      p-4
-                      transition
-
-                      ${
-                        seleccionado
-                          ? "bg-blue-900/30"
-                          : "hover:bg-slate-700/50"
-                      }
-                    `}
-                  >
-
-                    {/* ================================
-                        CABECERA TARJETA
-                    ================================= */}
-
-                    <div
-                      className="
-                        flex
-                        items-start
-                        justify-between
-                        gap-3
-                      "
-                    >
-
-                      <div className="min-w-0">
-
-                        <p
-                          className="
-                            font-mono
-                            text-xs
-                            text-blue-400
-                          "
-                        >
-                          {c.codigo_contrato}
-                        </p>
-
-                        <h2
-                          className="
-                            mt-1
-                            text-base
-                            font-bold
-                            text-white
-                            break-words
-                          "
-                        >
-                          {c.nombre}
-                        </h2>
-
-                      </div>
-
-
-                      <span
-                        className={`
-                          shrink-0
-                          rounded-full
-                          px-2.5
-                          py-1
-                          text-[11px]
-                          font-bold
-
-                          ${
-                            c.estado === "activo"
-                              ? "bg-green-500/20 text-green-400"
-                              : "bg-red-500/20 text-red-400"
-                          }
-                        `}
-                      >
-                        {c.estado}
-                      </span>
-
-                    </div>
-
-
-                    {/* ================================
-                        INFORMACIÓN
-                    ================================= */}
-
-                    <div className="mt-4 space-y-3">
-
-                      <div>
-
-                        <p className="text-xs text-slate-500">
-                          Correo
-                        </p>
-
-                        <p
-                          className="
-                            mt-0.5
-                            text-sm
-                            text-slate-300
-                            break-all
-                          "
-                        >
-                          {c.correo || "Sin correo"}
-                        </p>
-
-                      </div>
-
-
-                      <div
-                        className="
-                          grid
-                          grid-cols-2
-                          gap-3
-                        "
-                      >
-
-                        <div>
-
-                          <p className="text-xs text-slate-500">
-                            Teléfono
-                          </p>
-
-                          <p className="mt-0.5 text-sm text-slate-300">
-                            {c.telefono || "Sin teléfono"}
-                          </p>
-
-                        </div>
-
-
-                        <div>
-
-                          <p className="text-xs text-slate-500">
-                            Plan
-                          </p>
-
-                          <p className="mt-0.5 text-sm text-slate-300">
-                            {c.nombre_plan || "Sin plan"}
-                          </p>
-
-                        </div>
-
-                      </div>
-
-
-                      <div
-                        className="
-                          grid
-                          grid-cols-2
-                          gap-3
-                        "
-                      >
-
-                        <div>
-
-                          <p className="text-xs text-slate-500">
-                            Zona
-                          </p>
-
-                          <p className="mt-0.5 text-sm text-slate-300">
-                            {c.nombre_zona || "Sin zona"}
-                          </p>
-
-                        </div>
-
-
-                        <div>
-
-                          <p className="text-xs text-slate-500">
-                            Instalación
-                          </p>
-
-                          <p className="mt-0.5 text-sm text-slate-300">
-                            {formatearFecha(
-                              c.fecha_instalacion
-                            )}
-                          </p>
-
-                        </div>
-
-                      </div>
-
-
-                      <div>
-
-                        <p className="text-xs text-slate-500">
-                          Dirección
-                        </p>
-
-                        <p className="mt-0.5 text-sm text-slate-300 break-words">
-                          {c.direccion || "Sin dirección"}
-                        </p>
-
-                      </div>
-
-                    </div>
-
-
-                    {/* ================================
-                        INDICADOR
-                    ================================= */}
-
-                    <div
-                      className="
-                        mt-4
-                        flex
-                        items-center
-                        justify-between
-                        border-t
-                        border-slate-700
-                        pt-3
-                      "
-                    >
-
-                      <span className="text-xs text-slate-500">
-                        Toca para seleccionar
-                      </span>
-
-                      <span className="text-slate-500">
-                        →
-                      </span>
-
-                    </div>
-
-                  </article>
-
-                );
-
-              })}
-
-            </div>
-
-          )}
-
+      )}
+
+      {visibles?.length === 0 && clientes?.length > 0 && (
+        <p className="text-suave py-8 text-center">
+          {busqueda ? `Ningún cliente coincide con "${busqueda}".` : 'No hay clientes en este estado.'}
+        </p>
+      )}
+
+      {visibles?.length > 0 && (
+        <div className="bg-superficie border border-linea rounded-xl overflow-hidden">
+          <div className="hidden md:grid grid-cols-[minmax(0,2fr)_minmax(0,1.2fr)_minmax(0,1.6fr)_104px_20px] gap-4 px-5 py-3 border-b border-linea text-xs font-semibold uppercase tracking-[0.08em] text-tenue">
+            <span>Cliente</span>
+            <span>Plan</span>
+            <span>Dirección</span>
+            <span>Estado</span>
+            <span />
+          </div>
+          <ul className="divide-y divide-linea">
+            {visibles.map((c) => (
+              <li key={c.id}>
+                <button
+                  type="button"
+                  onClick={() => setSeleccionado(c)}
+                  className="w-full text-left px-5 py-4 hover:bg-fondo transition-colors grid grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,2fr)_minmax(0,1.2fr)_minmax(0,1.6fr)_104px_20px] gap-x-4 gap-y-1 items-center"
+                >
+                  <span className="min-w-0">
+                    <span className="block font-semibold truncate">{c.nombre}</span>
+                    <span className="block text-sm text-suave truncate">{c.telefono || c.correo}</span>
+                  </span>
+                  <span className="md:hidden justify-self-end"><EstadoCliente estado={c.estado} /></span>
+                  <span className="text-sm min-w-0 truncate col-span-2 md:col-span-1">
+                    {c.nombre_plan || <span className="text-tenue">Sin plan</span>}
+                  </span>
+                  <span className="text-sm text-suave min-w-0 truncate col-span-2 md:col-span-1">
+                    {[c.nombre_zona, c.direccion].filter(Boolean).join(' · ') || <span className="text-tenue">Sin dirección</span>}
+                  </span>
+                  <span className="hidden md:block"><EstadoCliente estado={c.estado} /></span>
+                  <ChevronRight size={18} className="hidden md:block text-tenue" />
+                </button>
+              </li>
+            ))}
+          </ul>
         </div>
+      )}
 
-      </div>
-
+      <ClienteFicha cliente={seleccionado} planes={planes} zonas={zonas} onCerrar={() => setSeleccionado(null)} onGuardado={alGuardar} />
+      <NuevoClienteModal abierto={creando} planes={planes} zonas={zonas} onCerrar={() => setCreando(false)} onCreado={alGuardar} />
     </div>
   );
 };

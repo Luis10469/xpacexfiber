@@ -19,9 +19,7 @@ let inesperadas = 0;
 // sigue activo. Esa consulta se resuelve aquí y no cuenta en `consultas`.
 const sesiones = new Map();
 let correos = [];
-mock.module(new URL('../src/config/db.js', import.meta.url).href, {
-  namedExports: {
-    query: async (sql, params = []) => {
+const consultaSimulada = async (sql, params = []) => {
       if (sql.startsWith('SELECT id, rol, correo FROM usuarios WHERE id = @param0 AND estado = TRUE')) {
         const rol = sesiones.get(params[0]);
         return rol ? [{ id: params[0], rol, correo: 'sesion@example.invalid' }] : [];
@@ -32,6 +30,21 @@ mock.module(new URL('../src/config/db.js', import.meta.url).href, {
       const respuesta = respuestas.shift();
       if (respuesta instanceof Error) throw respuesta;
       return respuesta;
+};
+mock.module(new URL('../src/config/db.js', import.meta.url).href, {
+  namedExports: {
+    query: consultaSimulada,
+    // Igual que la real: BEGIN, fn(q), COMMIT o ROLLBACK. Cada paso cuenta como consulta.
+    transaccion: async (fn) => {
+      await consultaSimulada('BEGIN');
+      try {
+        const resultado = await fn(consultaSimulada);
+        await consultaSimulada('COMMIT');
+        return resultado;
+      } catch (error) {
+        await consultaSimulada('ROLLBACK').catch(() => {});
+        throw error;
+      }
     },
   },
 });
@@ -294,7 +307,7 @@ test('la creación de usuarios conserva el hash y los parámetros de persistenci
 });
 
 test('la actualización de clientes conserva los campos de servicio y facturación', async () => {
-  respuestas = [[], []];
+  respuestas = [[], [], [], []]; // BEGIN, UPDATE usuario, UPDATE servicio, COMMIT
   const resultado = await request('/api/clientes/8', {
     rol: 'admin', method: 'PUT', body: {
       usuario_id: 71, nombre: 'Prueba', correo: 'prueba@example.invalid', telefono: '',
@@ -302,7 +315,7 @@ test('la actualización de clientes conserva los campos de servicio y facturaci�
     },
   });
   assert.equal(resultado.status, 200);
-  assert.deepEqual(consultas[1].params, [2, 3, 'Dirección de prueba', 'activo', 12, 6, '8']);
+  assert.deepEqual(consultas[2].params, [2, 3, 'Dirección de prueba', 'activo', 12, 6, '8']);
 });
 
 test('el cambio de instalación autentica al administrador y conserva la auditoría', async () => {
@@ -503,4 +516,46 @@ test('una zona sin clientes sí se puede borrar', async () => {
   const r = await request('/api/zonas/5', { rol: 'admin', method: 'DELETE' });
   assert.equal(r.status, 200);
   assert.match(consultas[1].sql, /DELETE FROM zonas/);
+});
+
+test('crear cliente sin usuario_id responde 400 y no escribe', async () => {
+  const r = await request('/api/clientes', { rol: 'admin', method: 'POST', body: { usuario_id: '', nombre: 'Nuevo', plan_id: '1', zona_id: '1', direccion: 'Calle 1' } });
+  assert.equal(r.status, 400);
+  assert.equal(consultas.length, 0);
+});
+
+test('editar cliente con un estado inventado responde 400 y no escribe', async () => {
+  const r = await request('/api/clientes/3', { rol: 'admin', method: 'PUT', body: { usuario_id: 7, nombre: 'Ana', correo: 'ana@ejemplo.test', estado: 'borrado' } });
+  assert.equal(r.status, 400);
+  assert.equal(consultas.length, 0);
+});
+
+test('editar cliente convierte plan y zona vacíos en null y escribe en una transacción', async () => {
+  respuestas = [[], [], [], []];
+  const r = await request('/api/clientes/3', {
+    rol: 'admin', method: 'PUT',
+    body: { usuario_id: 7, nombre: ' Ana ', correo: 'ana@ejemplo.test', telefono: '', plan_id: '', zona_id: '', direccion: 'Calle 1', estado: 'activo', dia_facturacion: '', dias_vencimiento: '' },
+  });
+  assert.equal(r.status, 200);
+  const sqls = consultas.map((c) => c.sql.trim().split(/\s+/)[0].toUpperCase());
+  assert.deepEqual(sqls, ['BEGIN', 'UPDATE', 'UPDATE', 'COMMIT']);
+  assert.deepEqual(consultas[1].params, ['Ana', 'ana@ejemplo.test', null, 7]);
+  assert.deepEqual(consultas[2].params.slice(0, 6), [null, null, 'Calle 1', 'activo', null, null]);
+});
+
+test('contraseña equivocada al cambiar la instalación responde 403 (no 401, que cerraría la sesión) y no escribe', async () => {
+  respuestas = [[usuarioPrueba]];
+  const r = await request('/api/clientes/8/fecha-instalacion', {
+    rol: 'admin', method: 'PUT', body: { fecha_instalacion: '2026-01-02', password: 'otra-clave-distinta', motivo: 'Corrección documentada' },
+  });
+  assert.equal(r.status, 403);
+  assert.equal(consultas.length, 1);
+});
+
+test('una fecha de instalación inválida responde 400 sin consultar la base', async () => {
+  const r = await request('/api/clientes/8/fecha-instalacion', {
+    rol: 'admin', method: 'PUT', body: { fecha_instalacion: '2026-13-45', password: 'password-de-prueba', motivo: 'Corrección documentada' },
+  });
+  assert.equal(r.status, 400);
+  assert.equal(consultas.length, 0);
 });

@@ -1,148 +1,90 @@
-import { useState } from "react";
-import api from "../../../shared/services/api.js";
-import toast from "react-hot-toast";
+import { useEffect, useState } from 'react';
+import toast from 'react-hot-toast';
+import api from '../../../shared/services/api.js';
+import Modal from '../../../shared/components/UI/Modal.jsx';
+import Campo from '../../../shared/components/UI/Campo.jsx';
+import Boton from '../../../shared/components/UI/Boton.jsx';
 
-const CambiarFechaModal = ({
-  abierto,
-  cerrar,
-  clienteId,
-  fechaActual,
-  recargar,
-}) => {
+/**
+ * Cambiar la fecha de instalación exige la contraseña del administrador y un
+ * motivo; el servidor deja el cambio en la auditoría del cliente.
+ */
+const CambiarFechaModal = ({ abierto, cerrar, clienteId, fechaActual, recargar }) => {
+  const [fecha, setFecha] = useState('');
+  const [password, setPassword] = useState('');
+  const [motivo, setMotivo] = useState('');
+  const [errores, setErrores] = useState({});
+  const [guardando, setGuardando] = useState(false);
 
-  const [fecha, setFecha] = useState(
-    fechaActual
-      ? fechaActual.substring(0, 10)
-      : ""
-  );
+  useEffect(() => {
+    if (!abierto) return;
+    setFecha(fechaActual ? String(fechaActual).substring(0, 10) : '');
+    setPassword('');
+    setMotivo('');
+    setErrores({});
+  }, [abierto, fechaActual]);
 
-  const [password, setPassword] = useState("");
+  const guardar = async (e) => {
+    e.preventDefault();
+    const encontrados = {};
+    if (!fecha) encontrados.fecha = 'Elige la fecha.';
+    if (motivo.trim().length < 10) encontrados.motivo = 'Explica el motivo (mínimo 10 caracteres).';
+    if (!password) encontrados.password = 'Escribe tu contraseña.';
+    setErrores(encontrados);
+    if (Object.keys(encontrados).length) return;
 
-  const [motivo, setMotivo] = useState("");
-
-  const guardar = async () => {
-
-    console.log("======== CAMBIAR FECHA ========");
-    console.log("clienteId:", clienteId);
-    console.log("fecha:", fecha);
-    console.log("password:", password);
-    console.log("motivo:", motivo);
-
+    setGuardando(true);
     try {
-
-      await api.put(
-        `/clientes/${clienteId}/fecha-instalacion`,
-        {
-          fecha_instalacion: fecha,
-          password,
-          motivo,
-        }
-      );
-
-      toast.success("Fecha actualizada correctamente.");
-
+      await api.put(`/clientes/${clienteId}/fecha-instalacion`, { fecha_instalacion: fecha, password, motivo: motivo.trim() });
+      toast.success('Fecha de instalación actualizada');
       recargar();
-
       cerrar();
-
-    } catch (error) {
-
-      console.error(error);
-
-      toast.error(
-        error.response?.data?.message ||
-        "No fue posible actualizar la fecha."
-      );
-
+    } catch (err) {
+      const mensaje = err.response?.data?.message || 'No se pudo cambiar la fecha.';
+      if (err.response?.status === 403) setErrores({ password: mensaje });
+      else toast.error(mensaje);
+    } finally {
+      setGuardando(false);
+      setPassword('');
     }
-
   };
 
-  if (!abierto) return null;
-
   return (
-
-    <div className="fixed inset-0 bg-black/60 flex justify-center items-center z-[60]">
-
-      <div className="bg-slate-800 rounded-2xl w-full max-w-xl p-8">
-
-        <h2 className="text-2xl font-bold text-white mb-6">
-          🔒 Cambiar fecha de instalación
-        </h2>
-
-        <div className="space-y-5">
-
-          <div>
-
-            <label className="block mb-2 text-white">
-              Nueva fecha
-            </label>
-
-            <input
-              type="date"
-              value={fecha}
-              onChange={(e) => setFecha(e.target.value)}
-              className="w-full bg-slate-900 border border-slate-700 rounded-xl p-3 text-white"
-            />
-
-          </div>
-
-          <div>
-
-            <label className="block mb-2 text-white">
-              Contraseña del administrador
-            </label>
-
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="w-full bg-slate-900 border border-slate-700 rounded-xl p-3 text-white"
-            />
-
-          </div>
-
-          <div>
-
-            <label className="block mb-2 text-white">
-              Motivo del cambio
-            </label>
-
-            <textarea
-              rows="4"
-              value={motivo}
-              onChange={(e) => setMotivo(e.target.value)}
-              className="w-full bg-slate-900 border border-slate-700 rounded-xl p-3 text-white"
-            />
-
-          </div>
-
-        </div>
-
-        <div className="flex justify-end gap-4 mt-8">
-
-          <button
-            onClick={cerrar}
-            className="bg-slate-600 hover:bg-slate-500 px-6 py-3 rounded-xl"
-          >
-            Cancelar
-          </button>
-
-          <button
-            onClick={guardar}
-            className="bg-amber-600 hover:bg-amber-700 px-6 py-3 rounded-xl"
-          >
-            Confirmar cambio
-          </button>
-
-        </div>
-
-      </div>
-
-    </div>
-
+    <Modal
+      abierto={abierto}
+      onCerrar={cerrar}
+      titulo="Cambiar fecha de instalación"
+      descripcion="Afecta el cálculo de las facturas. El cambio queda registrado con tu nombre y el motivo."
+      ancho="max-w-md"
+      pie={
+        <>
+          <Boton variante="secundario" onClick={cerrar}>Cancelar</Boton>
+          <Boton type="submit" form="form-fecha" cargando={guardando} textoCargando="Guardando…">Cambiar fecha</Boton>
+        </>
+      }
+    >
+      <form id="form-fecha" onSubmit={guardar} noValidate className="space-y-4">
+        <Campo etiqueta="Nueva fecha" type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} error={errores.fecha} />
+        <Campo
+          como="textarea"
+          etiqueta="Motivo"
+          value={motivo}
+          onChange={(e) => setMotivo(e.target.value)}
+          error={errores.motivo}
+          placeholder="Ej.: la instalación se hizo el día siguiente por lluvia."
+          maxLength={300}
+        />
+        <Campo
+          etiqueta="Tu contraseña"
+          type="password"
+          autoComplete="current-password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          error={errores.password}
+        />
+      </form>
+    </Modal>
   );
-
 };
 
 export default CambiarFechaModal;

@@ -67,6 +67,24 @@ export const query = async (texto, params = []) => {
   return resultado.rows;
 };
 
+// Ejecuta fn(q) dentro de una transacción: si algo falla, no queda nada a medias.
+// `q` tiene la misma forma que `query`, pero usa la conexión de la transacción.
+export const transaccion = async (fn) => {
+  const conexion = await (await getPool()).connect();
+  const q = async (texto, params = []) => (await conexion.query(traducirParametros(texto), params)).rows;
+  try {
+    await q('BEGIN');
+    const resultado = await fn(q);
+    await q('COMMIT');
+    return resultado;
+  } catch (error) {
+    await q('ROLLBACK').catch(() => {});
+    throw error;
+  } finally {
+    conexion.release();
+  }
+};
+
 export const cerrarDB = async () => {
   if (!pool) return;
   const actual = pool;

@@ -1,4 +1,7 @@
-import { query } from '../../config/db.js';
+import { query, transaccion } from '../../config/db.js';
+
+// Ejecuta fn(q) en una transacción; las funciones de abajo aceptan `q`.
+export const enTransaccion = (fn) => transaccion(fn);
 
 export const buscarPorIdVisible = async (id, usuario) => {
   const params = [id];
@@ -101,8 +104,8 @@ export const crear = (usuario_id, plan_id, zona_id, codigo, direccion) => {
       `, [usuario_id, plan_id, zona_id, codigo, direccion]);
 };
 
-export const actualizarDatosUsuario = (nombre, correo, telefono, usuario_id) => {
-  return query(`
+export const actualizarDatosUsuario = (nombre, correo, telefono, usuario_id, q = query) => {
+  return q(`
       UPDATE usuarios
       SET
         nombre = @param0,
@@ -112,8 +115,8 @@ export const actualizarDatosUsuario = (nombre, correo, telefono, usuario_id) => 
       `, [nombre, correo, telefono, usuario_id]);
 };
 
-export const actualizarServicio = (plan_id, zona_id, direccion, estado, dia_facturacion, dias_vencimiento, id) => {
-  return query(`
+export const actualizarServicio = (plan_id, zona_id, direccion, estado, dia_facturacion, dias_vencimiento, id, q = query) => {
+  return q(`
       UPDATE clientes
       SET
         plan_id = @param0,
@@ -123,7 +126,11 @@ export const actualizarServicio = (plan_id, zona_id, direccion, estado, dia_fact
         dia_facturacion = @param4,
         dias_vencimiento = @param5
       WHERE id = @param6
-      `, [plan_id, zona_id, direccion, estado, dia_facturacion || null, dias_vencimiento || null, id]);
+      `, [plan_id, zona_id, direccion, estado, dia_facturacion, dias_vencimiento, id]);
+};
+
+export const existePorUsuario = usuario_id => {
+  return query('SELECT id FROM clientes WHERE usuario_id = @param0', [usuario_id]);
 };
 
 export const suspender = id => {
