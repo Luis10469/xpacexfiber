@@ -9,6 +9,7 @@ import {
   Megaphone,
   Moon,
   Receipt,
+  Settings,
   ShieldCheck,
   Sun,
   UserCog,
@@ -44,6 +45,7 @@ const menuAdmin = [
       { to: '/admin/reportes', texto: 'Reportes', icono: BarChart3 },
       { to: '/admin/usuarios', texto: 'Usuarios', icono: UserCog },
       { to: '/admin/login-logs', texto: 'Ingresos al sistema', icono: ShieldCheck },
+      { to: '/admin/configuracion', texto: 'Configuración', icono: Settings },
     ],
   },
 ];

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { ChevronRight, Plus, Search } from 'lucide-react';
 import api from '../../../shared/services/api.js';
 import EncabezadoPagina from '../../../shared/components/UI/EncabezadoPagina.jsx';
@@ -29,7 +30,15 @@ const Clientes = () => {
   const [pestana, setPestana] = useState('todos');
   const [busqueda, setBusqueda] = useState('');
   const [seleccionado, setSeleccionado] = useState(null);
-  const [creando, setCreando] = useState(false);
+  // /admin/clientes?cuenta=12 abre "Nuevo cliente" con esa cuenta elegida (viene de Usuarios).
+  const [parametros, setParametros] = useSearchParams();
+  const cuentaInicial = parametros.get('cuenta') || '';
+  const [creando, setCreando] = useState(Boolean(cuentaInicial));
+
+  const cerrarNuevo = () => {
+    setCreando(false);
+    if (cuentaInicial) setParametros({}, { replace: true });
+  };
 
   const cargar = useCallback(() => {
     setErrorCarga(false);
@@ -66,7 +75,7 @@ const Clientes = () => {
 
   const alGuardar = () => {
     setSeleccionado(null);
-    setCreando(false);
+    cerrarNuevo();
     cargar();
   };
 
@@ -170,7 +179,7 @@ const Clientes = () => {
       )}
 
       <ClienteFicha cliente={seleccionado} planes={planes} zonas={zonas} onCerrar={() => setSeleccionado(null)} onGuardado={alGuardar} />
-      <NuevoClienteModal abierto={creando} planes={planes} zonas={zonas} onCerrar={() => setCreando(false)} onCreado={alGuardar} />
+      <NuevoClienteModal abierto={creando} cuentaInicial={cuentaInicial} planes={planes} zonas={zonas} onCerrar={cerrarNuevo} onCreado={alGuardar} />
     </div>
   );
 };

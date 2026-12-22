@@ -13,7 +13,7 @@ const vacio = { usuario_id: '', plan_id: '', zona_id: '', direccion: '' };
  * Da de alta el servicio de una persona que ya tiene cuenta (se registró en el
  * sitio o se la creaste en Usuarios) y todavía no es cliente.
  */
-const NuevoClienteModal = ({ abierto, planes, zonas, onCerrar, onCreado }) => {
+const NuevoClienteModal = ({ abierto, cuentaInicial = '', planes, zonas, onCerrar, onCreado }) => {
   const [cuentas, setCuentas] = useState(null);
   const [errorCuentas, setErrorCuentas] = useState(false);
   const [form, setForm] = useState(vacio);
@@ -22,7 +22,7 @@ const NuevoClienteModal = ({ abierto, planes, zonas, onCerrar, onCreado }) => {
 
   useEffect(() => {
     if (!abierto) return;
-    setForm(vacio);
+    setForm({ ...vacio, usuario_id: cuentaInicial });
     setErrores({});
     setCuentas(null);
     setErrorCuentas(false);
@@ -30,7 +30,7 @@ const NuevoClienteModal = ({ abierto, planes, zonas, onCerrar, onCreado }) => {
       .get('/usuarios')
       .then(({ data }) => setCuentas(data.filter((u) => u.rol === 'cliente' && !Number(u.es_cliente) && u.estado)))
       .catch(() => setErrorCuentas(true));
-  }, [abierto]);
+  }, [abierto, cuentaInicial]);
 
   const cambiar = (campo) => (e) => {
     setForm((f) => ({ ...f, [campo]: e.target.value }));

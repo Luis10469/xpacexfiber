@@ -28,6 +28,7 @@ import ForgotPassword from '../features/auth/pages/ForgotPassword.jsx';
 import ResetPassword from '../features/auth/pages/ResetPassword.jsx';
 import SolicitarServicio from '../features/solicitudes/pages/SolicitarServicio.jsx';
 import AdminSolicitudes from '../features/solicitudes/pages/AdminSolicitudes.jsx';
+import Configuracion from '../features/configuracion/pages/AdminConfiguracion.jsx';
 function App() {
   return (
     <BrowserRouter>
@@ -81,6 +82,7 @@ function App() {
             <Route path="tickets" element={<AdminTickets />} />
             <Route path="noticias" element={<Noticias />} />
             <Route path="reportes" element={<Reportes />} />
+            <Route path="configuracion" element={<Configuracion />} />
             <Route path="login-logs" element={<LoginLogs />}/>
           </Route>
       </Routes>

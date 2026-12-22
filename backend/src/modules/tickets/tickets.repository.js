@@ -461,7 +461,7 @@ export const listarTecnicos = () => {
         id,
         nombre
       FROM usuarios
-      WHERE rol = 'tecnico'
+      WHERE rol = 'tecnico' AND estado = TRUE
       ORDER BY nombre ASC
     `);
 };

@@ -142,3 +142,12 @@ claro y oscuro, todo desde la base, planes de referencia en Neon para editar des
 
 Georgia para títulos; componentes propios en vez de librería; FAQ en un archivo por ahora; datos
 inventados solo en la base local; tabla que pasa a tarjetas en celular.
+
+## WhatsApp de la empresa (agregado el 22 dic, pedido del usuario)
+
+- Tabla `configuracion` (migración `003_configuracion.sql`; aplicada en local, **falta en Neon**).
+- `GET /api/configuracion` con sesión; `PUT` solo administración. El número se cambia en
+  `Configuración` y vale desde el siguiente ticket; vacío desactiva WhatsApp.
+- El ticket se guarda primero. Después, el cliente ve "Enviar por WhatsApp" (enlace `wa.me` con el
+  mensaje escrito) y lo envía desde su propio WhatsApp. No es un envío automático: eso exige la API
+  de WhatsApp Business de Meta.

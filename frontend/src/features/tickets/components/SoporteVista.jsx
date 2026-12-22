@@ -64,6 +64,9 @@ const Gestion = ({ ticket, tecnicos, editarTicket }) => {
         Técnico
         <select className={`${selectClase} mt-1 text-texto`} value={valores.tecnico_id} onChange={(e) => setValores((v) => ({ ...v, tecnico_id: e.target.value }))}>
           <option value="">Sin asignar</option>
+          {original.tecnico_id && !tecnicos.some((t) => String(t.id) === original.tecnico_id) && (
+            <option value={original.tecnico_id}>{ticket.tecnico || 'Técnico'} (no disponible)</option>
+          )}
           {tecnicos.map((t) => <option key={t.id} value={String(t.id)}>{t.nombre}</option>)}
         </select>
       </label>

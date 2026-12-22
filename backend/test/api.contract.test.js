@@ -680,3 +680,58 @@ test('un administrador no puede quitarse su propio rol ni desactivarse', async (
   assert.equal(rol.status, 400);
   assert.equal(consultas.length, 0);
 });
+
+test('la configuración exige sesión y solo el administrador la cambia', async () => {
+  assert.equal((await request('/api/configuracion')).status, 401);
+  const r = await request('/api/configuracion', { rol: 'cliente', method: 'PUT', body: { whatsapp: '3001234567' } });
+  assert.equal(r.status, 403);
+  assert.equal(consultas.length, 0);
+});
+
+test('un cliente lee el WhatsApp de la empresa; sin número guardado llega null', async () => {
+  respuestas = [[{ valor: '573001234567' }], []];
+  assert.deepEqual(await request('/api/configuracion', { rol: 'cliente' }), { status: 200, body: { whatsapp: '573001234567' } });
+  assert.deepEqual(await request('/api/configuracion', { rol: 'cliente' }), { status: 200, body: { whatsapp: null } });
+});
+
+for (const [escrito, guardado] of [
+  ['300 123 4567', '573001234567'],
+  ['+57 300-123-4567', '573001234567'],
+  ['+1 (581) 430-4445', '15814304445'],
+  ['', null],
+]) {
+  test(`el WhatsApp "${escrito}" se guarda como ${guardado}`, async () => {
+    respuestas = [[]];
+    const r = await request('/api/configuracion', { rol: 'admin', method: 'PUT', body: { whatsapp: escrito } });
+    assert.deepEqual(r, { status: 200, body: { whatsapp: guardado } });
+    assert.deepEqual(consultas[0].params, ['whatsapp', guardado, 71]);
+  });
+}
+
+for (const malo of ['12345', 'abc', '6012345678', '+57 300 123 4567 ext 9', '+1234567890123456', 3001234567, undefined]) {
+  test(`el WhatsApp ${JSON.stringify(malo)} responde 400 sin escribir`, async () => {
+    const r = await request('/api/configuracion', { rol: 'admin', method: 'PUT', body: { whatsapp: malo } });
+    assert.equal(r.status, 400);
+    assert.ok(r.body.campos.whatsapp);
+    assert.equal(consultas.length, 0);
+  });
+}
+
+test('editar una cuenta que no existe responde 404', async () => {
+  respuestas = [[]];
+  const r = await request('/api/usuarios/999', { rol: 'admin', method: 'PUT', body: { nombre: 'Prueba', rol: 'tecnico', estado: true } });
+  assert.equal(r.status, 404);
+});
+
+test('editar una cuenta guarda rol y estado', async () => {
+  respuestas = [[{ id: 9 }]];
+  const r = await request('/api/usuarios/9', { rol: 'admin', method: 'PUT', body: { nombre: 'Prueba', telefono: '', rol: 'tecnico', estado: false } });
+  assert.equal(r.status, 200);
+  assert.deepEqual(consultas[0].params, ['Prueba', null, 'tecnico', false, '9']);
+});
+
+test('solo se ofrecen técnicos con la cuenta activa', async () => {
+  respuestas = [[{ id: 4, nombre: 'Técnico' }]];
+  assert.equal((await request('/api/tickets/tecnicos', { rol: 'admin' })).status, 200);
+  assert.match(consultas[0].sql, /estado = TRUE/);
+});

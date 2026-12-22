@@ -11,6 +11,7 @@ import noticiasRoutes from '../modules/noticias/noticias.routes.js';
 import reportesRoutes from '../modules/reportes/reportes.routes.js';
 import facturasRoutes from '../modules/facturas/facturas.routes.js';
 import solicitudesRoutes from '../modules/solicitudes/solicitudes.routes.js';
+import configuracionRoutes from '../modules/configuracion/configuracion.routes.js';
 
 // Punto único de composición. Los módulos conservan sus rutas y middlewares.
 const router = Router();
@@ -26,5 +27,6 @@ router.use('/noticias', noticiasRoutes);
 router.use('/reportes', reportesRoutes);
 router.use('/facturas', facturasRoutes);
 router.use('/solicitudes', solicitudesRoutes);
+router.use('/configuracion', configuracionRoutes);
 
 export default router;

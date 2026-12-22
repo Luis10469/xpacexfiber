@@ -1,949 +1,157 @@
-import { useEffect, useMemo, useState } from "react";
-import api from "../../../shared/services/api.js";
-import toast from "react-hot-toast";
-import ConfirmModal from "../../../shared/components/Modals/ConfirmModal.jsx";
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ChevronRight, Plus, Search } from 'lucide-react';
+import api from '../../../shared/services/api.js';
+import EncabezadoPagina from '../../../shared/components/UI/EncabezadoPagina.jsx';
+import Boton from '../../../shared/components/UI/Boton.jsx';
+import { useAuth } from '../../auth/context/AuthContext.jsx';
+import NuevaCuentaModal from '../components/NuevaCuentaModal.jsx';
+import CuentaFicha from '../components/CuentaFicha.jsx';
+import { ROLES } from '../components/roles.js';
 
-export default function Usuarios() {
-  // ===============================
-  // ESTADOS
-  // ===============================
+const esperaServicio = (u) => u.rol === 'cliente' && !Number(u.es_cliente) && u.estado;
 
-  const [usuarios, setUsuarios] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [usuarioSeleccionado, setUsuarioSeleccionado] = useState(null);
-  const [busqueda, setBusqueda] = useState("");
+const PESTANAS = [
+  { id: 'todas', texto: 'Todas', incluye: () => true },
+  { id: 'equipo', texto: 'Equipo', incluye: (u) => u.rol !== 'cliente' },
+  { id: 'clientes', texto: 'Clientes', incluye: (u) => u.rol === 'cliente' },
+  { id: 'sin-servicio', texto: 'Sin servicio', incluye: esperaServicio },
+  { id: 'desactivadas', texto: 'Desactivadas', incluye: (u) => !u.estado },
+];
 
-  const [mostrarConfirmacion, setMostrarConfirmacion] = useState(false);
-  const [usuarioAConvertir, setUsuarioAConvertir] = useState(null);
+const normalizar = (t) => (t || '').toString().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
-  // ===============================
-  // CARGAR USUARIOS
-  // ===============================
+const EstadoCuenta = ({ cuenta }) => {
+  const [texto, clase] = !cuenta.estado
+    ? ['Desactivada', 'bg-fondo text-tenue border border-linea']
+    : esperaServicio(cuenta)
+      ? ['Sin servicio', 'bg-aviso-suave text-aviso']
+      : ['Activa', 'bg-exito-suave text-exito'];
+  return <span className={`text-xs font-semibold px-2 py-0.5 rounded-full whitespace-nowrap ${clase}`}>{texto}</span>;
+};
 
-  const obtenerUsuarios = async () => {
-    try {
-      const { data } = await api.get("/usuarios");
+const columnas = 'md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_120px_104px_20px]';
 
-      setUsuarios(data);
-    } catch (error) {
-      console.error("Error cargando usuarios:", error);
-      toast.error("No se pudieron cargar los usuarios.");
-    } finally {
-      setLoading(false);
-    }
-  };
+const Usuarios = () => {
+  const { user } = useAuth();
+  const [cuentas, setCuentas] = useState(null);
+  const [errorCarga, setErrorCarga] = useState(false);
+  const [pestana, setPestana] = useState('todas');
+  const [busqueda, setBusqueda] = useState('');
+  const [seleccionada, setSeleccionada] = useState(null);
+  const [creando, setCreando] = useState(false);
 
-  useEffect(() => {
-    obtenerUsuarios();
+  const cargar = useCallback(() => {
+    setErrorCarga(false);
+    api.get('/usuarios').then(({ data }) => setCuentas(data)).catch(() => setErrorCarga(true));
   }, []);
 
-  // ===============================
-  // ABRIR CONVERTIR CLIENTE
-  // ===============================
+  useEffect(cargar, [cargar]);
 
-  const abrirConvertirCliente = (usuario) => {
-    setUsuarioAConvertir(usuario);
-    setMostrarConfirmacion(true);
+  const visibles = useMemo(() => {
+    const q = normalizar(busqueda.trim());
+    const { incluye } = PESTANAS.find((p) => p.id === pestana);
+    return (cuentas || []).filter((u) => incluye(u) && (!q || normalizar(`${u.nombre} ${u.correo} ${u.telefono}`).includes(q)));
+  }, [cuentas, pestana, busqueda]);
+
+  const alGuardar = () => {
+    setSeleccionada(null);
+    setCreando(false);
+    cargar();
   };
-
-  // ===============================
-  // CONVERTIR EN CLIENTE
-  // ===============================
-
-  const convertirCliente = async () => {
-    if (!usuarioAConvertir) return;
-
-    try {
-      const { data } = await api.post(
-        `/usuarios/${usuarioAConvertir.id}/convertir`
-      );
-
-      toast.success(data.message);
-
-      setMostrarConfirmacion(false);
-      setUsuarioAConvertir(null);
-
-      await obtenerUsuarios();
-    } catch (error) {
-      console.error(error);
-
-      toast.error(
-        error.response?.data?.message ||
-          "Error al convertir el usuario."
-      );
-    }
-  };
-
-  // ===============================
-  // FILTRO
-  // ===============================
-
-  const usuariosFiltrados = useMemo(() => {
-    const texto = busqueda.toLowerCase();
-
-    return usuarios.filter((u) => {
-      const nombre = (u.nombre || "").toLowerCase();
-      const correo = (u.correo || "").toLowerCase();
-
-      return (
-        nombre.includes(texto) ||
-        correo.includes(texto)
-      );
-    });
-  }, [usuarios, busqueda]);
-
-  // ===============================
-  // ESTADÍSTICAS
-  // ===============================
-
-  const totalUsuarios = usuarios.length;
-
-  const totalClientes = usuarios.filter(
-    (u) => u.es_cliente
-  ).length;
-
-  const totalNoClientes = usuarios.filter(
-    (u) => !u.es_cliente
-  ).length;
-
-  const totalAdmins = usuarios.filter(
-    (u) => u.rol === "admin"
-  ).length;
-
-  // ===============================
-  // LOADING
-  // ===============================
-
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center min-h-screen text-white">
-        Cargando usuarios...
-      </div>
-    );
-  }
-
-  // ===============================
-  // VISTA
-  // ===============================
 
   return (
-    <div className="min-h-screen bg-slate-900 p-4 md:p-8 text-white">
+    <div>
+      <EncabezadoPagina titulo="Usuarios" descripcion="Las cuentas que pueden entrar al sistema: tu equipo y los clientes.">
+        <Boton onClick={() => setCreando(true)}>
+          <Plus size={16} /> Nueva cuenta
+        </Boton>
+      </EncabezadoPagina>
 
-      {/* ==========================
-          ENCABEZADO
-      ========================== */}
-
-      <div className="
-        flex
-        flex-col
-        md:flex-row
-        md:justify-between
-        md:items-center
-        gap-5
-        mb-8
-      ">
-
-        <div>
-          <p className="
-            text-blue-400
-            uppercase
-            text-sm
-            font-semibold
-            tracking-widest
-          ">
-            Administración
-          </p>
-
-          <h1 className="
-            text-3xl
-            md:text-4xl
-            font-bold
-            mt-1
-          ">
-            Gestión de Usuarios
-          </h1>
-
-          <p className="text-slate-400 mt-2">
-            Administra todos los usuarios registrados en Spacex Fiber.
-          </p>
+      {errorCarga && (
+        <div className="text-sm mb-6">
+          <p className="text-peligro">No se pudieron cargar las cuentas.</p>
+          <Boton variante="secundario" tamano="sm" className="mt-3" onClick={cargar}>Reintentar</Boton>
         </div>
+      )}
 
-        <button
-          type="button"
-          className="
-            bg-blue-600
-            hover:bg-blue-700
-            transition
-            px-6
-            py-3
-            rounded-xl
-            font-semibold
-            shadow-lg
-            w-full
-            md:w-auto
-          "
-        >
-          + Nuevo Usuario
-        </button>
+      {!errorCarga && cuentas === null && <div className="h-72 rounded-xl bg-superficie border border-linea animate-pulse" />}
 
-      </div>
-
-
-      {/* ==========================
-          ESTADÍSTICAS
-      ========================== */}
-
-      <div className="
-        grid
-        grid-cols-1
-        sm:grid-cols-2
-        lg:grid-cols-4
-        gap-5
-        mb-8
-      ">
-
-        {/* USUARIOS */}
-
-        <div className="
-          bg-slate-800
-          rounded-2xl
-          p-6
-          border
-          border-slate-700
-        ">
-
-          <p className="text-slate-400">
-            👥 Usuarios
-          </p>
-
-          <h2 className="
-            text-4xl
-            font-bold
-            mt-2
-            text-white
-          ">
-            {totalUsuarios}
-          </h2>
-
-        </div>
-
-
-        {/* CLIENTES */}
-
-        <div className="
-          bg-slate-800
-          rounded-2xl
-          p-6
-          border
-          border-slate-700
-        ">
-
-          <p className="text-green-400">
-            🟢 Clientes
-          </p>
-
-          <h2 className="
-            text-4xl
-            font-bold
-            mt-2
-            text-green-400
-          ">
-            {totalClientes}
-          </h2>
-
-        </div>
-
-
-        {/* NO CLIENTES */}
-
-        <div className="
-          bg-slate-800
-          rounded-2xl
-          p-6
-          border
-          border-slate-700
-        ">
-
-          <p className="text-yellow-400">
-            🟡 No Clientes
-          </p>
-
-          <h2 className="
-            text-4xl
-            font-bold
-            mt-2
-            text-yellow-400
-          ">
-            {totalNoClientes}
-          </h2>
-
-        </div>
-
-
-        {/* ADMINISTRADORES */}
-
-        <div className="
-          bg-slate-800
-          rounded-2xl
-          p-6
-          border
-          border-slate-700
-        ">
-
-          <p className="text-blue-400">
-            🛡️ Administradores
-          </p>
-
-          <h2 className="
-            text-4xl
-            font-bold
-            mt-2
-            text-blue-400
-          ">
-            {totalAdmins}
-          </h2>
-
-        </div>
-
-      </div>
-
-
-      {/* ==========================
-          BUSCADOR
-      ========================== */}
-
-      <div className="mb-5">
-
-        <input
-          type="text"
-          placeholder="🔍 Buscar por nombre o correo..."
-          value={busqueda}
-          onChange={(e) => setBusqueda(e.target.value)}
-          className="
-            w-full
-            bg-slate-800
-            border
-            border-slate-700
-            rounded-xl
-            px-5
-            py-4
-            outline-none
-            focus:border-blue-500
-            focus:ring-2
-            focus:ring-blue-500/20
-            text-white
-          "
-        />
-
-      </div>
-
-
-      {/* ==========================
-          CONTADOR
-      ========================== */}
-
-      <div className="text-slate-400 mb-4">
-
-        Mostrando{" "}
-
-        <span className="text-white font-semibold">
-          {usuariosFiltrados.length}
-        </span>
-
-        {" "}de{" "}
-
-        <span className="text-white font-semibold">
-          {usuarios.length}
-        </span>
-
-        {" "}usuarios
-
-      </div>
-
-
-      {/* ==================================================
-          CELULAR - TARJETAS
-      ================================================== */}
-
-      <div className="
-        block
-        md:hidden
-        space-y-4
-      ">
-
-        {usuariosFiltrados.length === 0 ? (
-
-          <div className="
-            bg-slate-800
-            border
-            border-slate-700
-            rounded-2xl
-            p-8
-            text-center
-            text-slate-400
-          ">
-            No se encontraron usuarios.
-          </div>
-
-        ) : (
-
-          usuariosFiltrados.map((usuario) => {
-
-            const seleccionado =
-              usuarioSeleccionado?.id === usuario.id;
-
-            return (
-              <div
-                key={usuario.id}
-                onClick={() =>
-                  setUsuarioSeleccionado(usuario)
-                }
-                className={`
-                  bg-slate-800
-                  border
-                  rounded-2xl
-                  overflow-hidden
-                  cursor-pointer
-                  transition-all
-                  duration-200
-
-                  ${
-                    seleccionado
-                      ? "border-blue-500 bg-blue-900/20"
-                      : "border-slate-700 hover:border-slate-600"
-                  }
-                `}
+      {cuentas && (
+        <>
+          <div className="flex gap-1 overflow-x-auto border-b border-linea mb-4" role="tablist">
+            {PESTANAS.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                role="tab"
+                aria-selected={pestana === p.id}
+                onClick={() => setPestana(p.id)}
+                className={`px-3 py-2 text-sm whitespace-nowrap border-b-2 -mb-px transition-colors ${
+                  pestana === p.id ? 'border-acento text-texto font-semibold' : 'border-transparent text-suave hover:text-texto'
+                }`}
               >
+                {p.texto} <span className="text-tenue font-normal">{cuentas.filter(p.incluye).length}</span>
+              </button>
+            ))}
+          </div>
+          <label className="relative block sm:w-96 mb-4">
+            <span className="sr-only">Buscar cuenta</span>
+            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-tenue" />
+            <input
+              type="search"
+              value={busqueda}
+              onChange={(e) => setBusqueda(e.target.value)}
+              placeholder="Nombre, correo o teléfono"
+              className="w-full bg-superficie border border-linea rounded-lg pl-9 pr-3 py-2 text-sm placeholder:text-tenue focus:outline-none focus:border-acento"
+            />
+          </label>
 
-                {/* CABECERA */}
-
-                <div className="
-                  bg-slate-700
-                  px-5
-                  py-4
-                  flex
-                  justify-between
-                  items-start
-                  gap-3
-                ">
-
-                  <div className="min-w-0">
-
-                    <p className="
-                      text-blue-400
-                      text-xs
-                      uppercase
-                      font-semibold
-                    ">
-                      Usuario
-                    </p>
-
-                    <h2 className="
-                      text-xl
-                      font-bold
-                      text-white
-                      mt-1
-                      break-words
-                    ">
-                      {usuario.nombre}
-                    </h2>
-
-                  </div>
-
-
-                  {/* ROL */}
-
-                  {usuario.rol === "admin" ? (
-
-                    <span className="
-                      shrink-0
-                      px-3
-                      py-1
-                      rounded-full
-                      bg-purple-500/20
-                      text-purple-400
-                      text-xs
-                      font-bold
-                    ">
-                      👑 Admin
-                    </span>
-
-                  ) : (
-
-                    <span className="
-                      shrink-0
-                      px-3
-                      py-1
-                      rounded-full
-                      bg-blue-500/20
-                      text-blue-400
-                      text-xs
-                      font-bold
-                    ">
-                      👤 Usuario
-                    </span>
-
-                  )}
-
-                </div>
-
-
-                {/* INFORMACIÓN */}
-
-                <div className="p-5">
-
-                  <div className="
-                    grid
-                    grid-cols-1
-                    gap-5
-                  ">
-
-                    {/* CORREO */}
-
-                    <div>
-                      <p className="text-slate-500 text-sm">
-                        Correo
-                      </p>
-
-                      <p className="
-                        text-slate-200
-                        mt-1
-                        break-all
-                      ">
-                        {usuario.correo || "Sin correo"}
-                      </p>
-                    </div>
-
-
-                    {/* TELÉFONO */}
-
-                    <div>
-                      <p className="text-slate-500 text-sm">
-                        Teléfono
-                      </p>
-
-                      <p className="
-                        text-slate-200
-                        mt-1
-                      ">
-                        {usuario.telefono || "Sin teléfono"}
-                      </p>
-                    </div>
-
-
-                    {/* ESTADO */}
-
-                    <div>
-
-                      <p className="
-                        text-slate-500
-                        text-sm
-                        mb-2
-                      ">
-                        Estado
-                      </p>
-
-                      {usuario.es_cliente ? (
-
-                        <span className="
-                          inline-flex
-                          px-3
-                          py-1
-                          rounded-full
-                          bg-green-500/20
-                          text-green-400
-                          text-xs
-                          font-bold
-                        ">
-                          🟢 Cliente
-                        </span>
-
-                      ) : (
-
-                        <span className="
-                          inline-flex
-                          px-3
-                          py-1
-                          rounded-full
-                          bg-yellow-500/20
-                          text-yellow-400
-                          text-xs
-                          font-bold
-                        ">
-                          ⚪ No Cliente
-                        </span>
-
-                      )}
-
-                    </div>
-
-                  </div>
-
-
-                  {/* SEPARADOR */}
-
-                  <div className="
-                    border-t
-                    border-slate-700
-                    mt-5
-                    pt-5
-                  ">
-
-                    {/* BOTÓN */}
-
-                    {usuario.es_cliente ? (
-
-                      <button
-                        type="button"
-                        disabled
-                        className="
-                          w-full
-                          bg-green-600/70
-                          text-white
-                          px-5
-                          py-3
-                          rounded-xl
-                          font-semibold
-                          cursor-not-allowed
-                        "
-                      >
-                        ✔ Ya es cliente
-                      </button>
-
-                    ) : (
-
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          abrirConvertirCliente(usuario);
-                        }}
-                        className="
-                          w-full
-                          bg-blue-600
-                          hover:bg-blue-700
-                          transition
-                          px-5
-                          py-3
-                          rounded-xl
-                          font-semibold
-                          text-white
-                        "
-                      >
-                        ➕ Convertir en cliente
-                      </button>
-
-                    )}
-
-                  </div>
-
-
-                  {/* SELECCIÓN */}
-
-                  <div className="
-                    border-t
-                    border-slate-700
-                    mt-4
-                    pt-4
-                    flex
-                    justify-between
-                    items-center
-                    text-slate-500
-                    text-sm
-                  ">
-
-                    <span>
-                      Toca para seleccionar
-                    </span>
-
-                    <span className="text-xl">
-                      →
-                    </span>
-
-                  </div>
-
-                </div>
-
+          {visibles.length === 0 ? (
+            <p className="text-suave py-8 text-center">
+              {busqueda ? `Ninguna cuenta coincide con "${busqueda}".` : 'No hay cuentas en este grupo.'}
+            </p>
+          ) : (
+            <div className="bg-superficie border border-linea rounded-xl overflow-hidden">
+              <div className={`hidden md:grid ${columnas} gap-4 px-5 py-3 border-b border-linea text-xs font-semibold uppercase tracking-[0.08em] text-tenue`}>
+                <span>Persona</span>
+                <span>Teléfono</span>
+                <span>Rol</span>
+                <span>Estado</span>
+                <span />
               </div>
-            );
-          })
-
-        )}
-
-      </div>
-
-
-      {/* ==================================================
-          ESCRITORIO - TABLA
-      ================================================== */}
-
-      <div className="
-        hidden
-        md:block
-        bg-slate-800
-        rounded-2xl
-        shadow-2xl
-        overflow-hidden
-        border
-        border-slate-700
-      ">
-
-        <table className="w-full">
-
-          <thead className="bg-slate-700">
-
-            <tr className="text-left text-white">
-
-              <th className="p-4">
-                Nombre
-              </th>
-
-              <th className="p-4">
-                Correo
-              </th>
-
-              <th className="p-4">
-                Teléfono
-              </th>
-
-              <th className="p-4">
-                Rol
-              </th>
-
-              <th className="p-4">
-                Cliente
-              </th>
-
-              <th className="p-4 text-center">
-                Acción
-              </th>
-
-            </tr>
-
-          </thead>
-
-
-          <tbody>
-
-            {usuariosFiltrados.length === 0 ? (
-
-              <tr>
-
-                <td
-                  colSpan="6"
-                  className="
-                    text-center
-                    p-10
-                    text-slate-400
-                  "
-                >
-                  No se encontraron usuarios.
-                </td>
-
-              </tr>
-
-            ) : (
-
-              usuariosFiltrados.map((usuario) => (
-
-                <tr
-                  key={usuario.id}
-                  onClick={() =>
-                    setUsuarioSeleccionado(usuario)
-                  }
-                  className={`
-                    border-t
-                    border-slate-700
-                    cursor-pointer
-                    transition-all
-
-                    ${
-                      usuarioSeleccionado?.id === usuario.id
-                        ? "bg-blue-900/40"
-                        : "hover:bg-slate-700"
-                    }
-                  `}
-                >
-
-                  <td className="
-                    p-4
-                    font-semibold
-                    text-white
-                  ">
-                    {usuario.nombre}
-                  </td>
-
-
-                  <td className="
-                    p-4
-                    text-slate-300
-                  ">
-                    {usuario.correo}
-                  </td>
-
-
-                  <td className="
-                    p-4
-                    text-slate-300
-                  ">
-                    {usuario.telefono || "-"}
-                  </td>
-
-
-                  <td className="p-4">
-
-                    {usuario.rol === "admin" ? (
-
-                      <span className="
-                        px-3
-                        py-1
-                        rounded-full
-                        bg-purple-500/20
-                        text-purple-400
-                        text-xs
-                        font-bold
-                      ">
-                        👑 Administrador
+              <ul className="divide-y divide-linea">
+                {visibles.map((u) => (
+                  <li key={u.id}>
+                    <button
+                      type="button"
+                      onClick={() => setSeleccionada(u)}
+                      className={`w-full text-left px-5 py-4 hover:bg-fondo transition-colors grid grid-cols-[minmax(0,1fr)_auto] ${columnas} gap-x-4 gap-y-1 items-center`}
+                    >
+                      <span className="min-w-0">
+                        <span className="block font-semibold truncate">
+                          {u.nombre}
+                          {u.id === user?.id && <span className="text-tenue font-normal"> (tú)</span>}
+                        </span>
+                        <span className="block text-sm text-suave truncate">{u.correo}</span>
                       </span>
+                      <span className="md:hidden justify-self-end"><EstadoCuenta cuenta={u} /></span>
+                      <span className="hidden md:block text-sm text-suave truncate">{u.telefono || <span className="text-tenue">Sin teléfono</span>}</span>
+                      <span className="text-sm col-span-2 md:col-span-1">{ROLES[u.rol]?.texto || u.rol}</span>
+                      <span className="hidden md:block"><EstadoCuenta cuenta={u} /></span>
+                      <ChevronRight size={18} className="hidden md:block text-tenue" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </>
+      )}
 
-                    ) : (
-
-                      <span className="
-                        px-3
-                        py-1
-                        rounded-full
-                        bg-blue-500/20
-                        text-blue-400
-                        text-xs
-                        font-bold
-                      ">
-                        👤 Usuario
-                      </span>
-
-                    )}
-
-                  </td>
-
-
-                  <td className="p-4">
-
-                    {usuario.es_cliente ? (
-
-                      <span className="
-                        px-3
-                        py-1
-                        rounded-full
-                        bg-green-500/20
-                        text-green-400
-                        text-xs
-                        font-bold
-                      ">
-                        🟢 Cliente
-                      </span>
-
-                    ) : (
-
-                      <span className="
-                        px-3
-                        py-1
-                        rounded-full
-                        bg-yellow-500/20
-                        text-yellow-400
-                        text-xs
-                        font-bold
-                      ">
-                        ⚪ No Cliente
-                      </span>
-
-                    )}
-
-                  </td>
-
-
-                  <td className="
-                    p-4
-                    text-center
-                  ">
-
-                    {usuario.es_cliente ? (
-
-                      <button
-                        type="button"
-                        disabled
-                        className="
-                          bg-green-600
-                          text-white
-                          px-5
-                          py-2
-                          rounded-xl
-                          font-semibold
-                          opacity-70
-                          cursor-not-allowed
-                        "
-                      >
-                        ✔ Cliente
-                      </button>
-
-                    ) : (
-
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          abrirConvertirCliente(usuario);
-                        }}
-                        className="
-                          bg-blue-600
-                          hover:bg-blue-700
-                          transition
-                          px-5
-                          py-2
-                          rounded-xl
-                          font-semibold
-                        "
-                      >
-                        ➕ Convertir
-                      </button>
-
-                    )}
-
-                  </td>
-
-                </tr>
-
-              ))
-
-            )}
-
-          </tbody>
-
-        </table>
-
-      </div>
-
-
-      {/* ==========================
-          CONFIRMAR CONVERSIÓN
-      ========================== */}
-
-      <ConfirmModal
-        open={mostrarConfirmacion}
-        title="¿Convertir en cliente?"
-        message="Se creará un nuevo registro en el módulo Clientes."
-        subMessage={`Usuario: ${
-          usuarioAConvertir?.nombre ?? ""
-        }`}
-        icon="question"
-        color="blue"
-        confirmText="Sí, convertir"
-        cancelText="Cancelar"
-        onConfirm={convertirCliente}
-        onCancel={() => {
-          setMostrarConfirmacion(false);
-          setUsuarioAConvertir(null);
-        }}
-      />
-
+      <NuevaCuentaModal abierto={creando} onCerrar={() => setCreando(false)} onCreada={alGuardar} />
+      <CuentaFicha cuenta={seleccionada} esPropia={seleccionada?.id === user?.id} onCerrar={() => setSeleccionada(null)} onGuardada={alGuardar} />
     </div>
   );
-}
+};
+
+export default Usuarios;

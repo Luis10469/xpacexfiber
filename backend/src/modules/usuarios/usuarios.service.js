@@ -30,7 +30,8 @@ export const updateUsuario = async (id, datos = {}, usuarioActual = {}) => {
   if (Number(id) === Number(usuarioActual.id) && (rol !== 'admin' || !estado)) {
     throw new AppError(400, { message: 'No puedes quitarte el rol de administrador ni desactivar tu propia cuenta.' });
   }
-  await repository.actualizar(nombre, telefono, rol, estado, id);
+  const [cuenta] = await repository.actualizar(nombre, telefono, rol, estado, id);
+  if (!cuenta) throw new AppError(404, { message: 'Esa cuenta ya no existe.' });
   return {
     message: "Usuario actualizado correctamente."
   };

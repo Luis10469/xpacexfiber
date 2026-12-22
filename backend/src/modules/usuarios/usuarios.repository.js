@@ -58,6 +58,7 @@ export const actualizar = (nombre, telefono, rol, estado, id) => {
         rol = @param2,
         estado = @param3
       WHERE id = @param4
+      RETURNING id
       `, [nombre, telefono, rol, estado, id]);
 };
 
