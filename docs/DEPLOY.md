@@ -38,8 +38,8 @@ Este documento explica cómo publicar WiFiConnect (SpaceX Fiber) usando:
    | `JWT_SECRET` | igual que en `.env` local, o uno nuevo para producción |
    | `JWT_EXPIRES_IN` | `2h` |
    | `MAIL_HOST` / `MAIL_PORT` / `MAIL_USER` / `MAIL_PASS` / `MAIL_FROM` | credenciales de Nodemailer |
-   | `RATE_LIMIT_WINDOW` / `RATE_LIMIT_MAX` | `15` / `100` |
-   | `AUTH_RATE_LIMIT_WINDOW` / `AUTH_RATE_LIMIT_MAX` | `15` / `10` (login, registro y recuperación) |
+   | `RATE_LIMIT_WINDOW` / `RATE_LIMIT_MAX` | `15` / `100` (tickets y mensajes por cuenta) |
+   | `AUTH_RATE_LIMIT_WINDOW` / `AUTH_RATE_LIMIT_MAX` | `15` / `10` (por IP: ingresos fallidos, registro y recuperación) |
    | `FRONTEND_URL` | **obligatoria**: URL pública del sitio, sin `/` final (enlaces de correo y CORS) |
    | `TRUST_PROXY` | opcional; por defecto `1` con `NODE_ENV=production` (Render pasa por un proxy) |
 
@@ -97,6 +97,20 @@ el router las resuelva en el navegador. Hay que agregar una regla de rewrite:
 Sin esta regla, solo la ruta `/` funciona; cualquier otra ruta accedida
 directamente (o recargada con F5) da 404.
 
+En el mismo panel → **Headers**, agregar para `/*` lo que no se puede poner
+dentro de la página:
+
+| Cabecera | Valor | Para qué |
+|---|---|---|
+| `X-Frame-Options` | `DENY` | Que nadie meta el sitio dentro de otro para engañar con los clics |
+| `Referrer-Policy` | `strict-origin-when-cross-origin` | No contar a otros sitios qué página se veía |
+| `Permissions-Policy` | `camera=(), microphone=(), geolocation=()` | La app no usa nada de eso |
+
+La política de contenido (qué scripts corren y a dónde se conecta la página) ya
+va dentro del HTML: la agrega `frontend/vite.config.js` al compilar con el
+dominio de `VITE_API_URL`. Si la API cambia de dirección hay que volver a
+compilar el sitio, o el navegador bloqueará las peticiones.
+
 ---
 
 ## 3. CORS
@@ -118,14 +132,21 @@ política ni implica que se haya realizado un despliegue.
 
 ## 4. Checklist final
 
+- [ ] Migraciones pendientes aplicadas en Neon (`npm run db:migrar`), **antes** de desplegar
 - [ ] Variables de entorno cargadas en Render (backend)
-- [ ] Firewall de Azure SQL permite las IPs de Render
+- [ ] `MAIL_FROM` con el nombre `SPEFIBER`: es el remitente que ve el cliente
 - [ ] `GET /` del backend responde en producción
-- [ ] `VITE_API_URL` configurada en Vercel apuntando al backend de Render
+- [ ] `VITE_API_URL` configurada en el sitio, apuntando al backend de Render
+- [ ] Cabeceras del sitio puestas (sección 2)
 - [ ] Login funcionando end-to-end contra la URL pública
+- [ ] En **Ingresos** sale la IP real de quien entra. Si sale la misma para todos,
+      o una de Render o Cloudflare, ajustar `TRUST_PROXY`: con el valor
+      equivocado, todos comparten un solo límite de intentos
+- [ ] WhatsApp de la empresa guardado en **Configuración**
 
 ## Cambios de base de datos (migraciones)
 
 Las bases ya creadas se actualizan con `npm run db:migrar` (desde `backend/`, con `DATABASE_URL` de la base que se quiere actualizar). Aplica en orden los archivos de `database/postgres/migraciones/` que falten y los anota en la tabla `migraciones`; repetirlo no hace nada. Ninguna migración borra datos.
 
 - `002_solicitudes.sql`: solicitudes de instalación y mensajes de contacto del sitio (aplicada en Neon el 21 dic 2026).
+- `003_configuracion.sql`: ajustes editables, como el WhatsApp de la empresa (**falta en Neon**).

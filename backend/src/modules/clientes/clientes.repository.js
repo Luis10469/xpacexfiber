@@ -5,7 +5,7 @@ export const enTransaccion = (fn) => transaccion(fn);
 
 export const buscarPorIdVisible = async (id, usuario) => {
   const params = [id];
-  const filtroPropietario = usuario.rol === "cliente" ? " AND c.usuario_id = @param1" : "";
+  const filtroPropietario = usuario.rol === "admin" ? "" : " AND c.usuario_id = @param1";
   if (filtroPropietario) {
     params.push(usuario.id);
   }
@@ -126,11 +126,26 @@ export const actualizarServicio = (plan_id, zona_id, direccion, estado, dia_fact
         dia_facturacion = @param4,
         dias_vencimiento = @param5
       WHERE id = @param6
+      RETURNING usuario_id
       `, [plan_id, zona_id, direccion, estado, dia_facturacion, dias_vencimiento, id]);
 };
 
 export const existePorUsuario = usuario_id => {
-  return query('SELECT id FROM clientes WHERE usuario_id = @param0', [usuario_id]);
+  return query('SELECT id, plan_id FROM clientes WHERE usuario_id = @param0', [usuario_id]);
+};
+
+// Primer servicio de quien ya tenía ficha porque se registró en el sitio.
+export const asignarServicio = (plan_id, zona_id, direccion, id) => {
+  return query(`
+      UPDATE clientes
+      SET
+        plan_id = @param0,
+        zona_id = @param1,
+        direccion = @param2,
+        estado = 'activo',
+        fecha_instalacion = COALESCE(fecha_instalacion, CURRENT_DATE)
+      WHERE id = @param3
+      `, [plan_id, zona_id, direccion, id]);
 };
 
 export const suspender = id => {
@@ -138,6 +153,7 @@ export const suspender = id => {
       UPDATE clientes
       SET estado = 'suspendido'
       WHERE id = @param0
+      RETURNING id
       `, [id]);
 };
 

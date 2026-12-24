@@ -5,7 +5,25 @@ import express from 'express';
 
 // Prueba aislada del límite de intentos de autenticación (sin base ni correo).
 process.env.AUTH_RATE_LIMIT_MAX = '3';
-const { crearLimiteAuth } = await import('../src/middleware/rateLimit.js');
+process.env.RATE_LIMIT_MAX = '3';
+const { crearLimiteAuth, limiteEscritura } = await import('../src/middleware/rateLimit.js');
+
+/** Levanta una app mínima, hace las peticiones en orden y devuelve sus estados. */
+const estadosDe = async (preparar, cabeceras) => {
+  const app = express();
+  preparar(app);
+  const server = app.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  try {
+    const estados = [];
+    for (const headers of cabeceras) {
+      estados.push((await fetch(`http://127.0.0.1:${server.address().port}/`, { method: 'POST', headers })).status);
+    }
+    return estados;
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+};
 
 test('el login se corta con 429 al pasar el límite de intentos por IP', async () => {
   const app = express();
@@ -28,4 +46,18 @@ test('el login se corta con 429 al pasar el límite de intentos por IP', async (
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
+});
+
+test('los ingresos correctos no gastan intentos: varios vecinos pueden compartir la misma IP', async () => {
+  const estados = await estadosDe((app) => {
+    app.post('/', crearLimiteAuth({ soloFallos: true }), (req, res) => res.sendStatus(Number(req.headers.responder)));
+  }, [200, 200, 200, 200, 401, 401, 401, 200].map((responder) => ({ responder: String(responder) })));
+  assert.deepEqual(estados, [200, 200, 200, 200, 401, 401, 401, 429]);
+});
+
+test('los mensajes se limitan por cuenta, no por IP', async () => {
+  const estados = await estadosDe((app) => {
+    app.post('/', (req, res, next) => { req.user = { id: req.headers.cuenta }; next(); }, limiteEscritura, (req, res) => res.sendStatus(201));
+  }, ['1', '1', '1', '1', '2'].map((cuenta) => ({ cuenta })));
+  assert.deepEqual(estados, [201, 201, 201, 429, 201]);
 });

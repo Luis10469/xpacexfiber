@@ -38,6 +38,7 @@ export const actualizar = (nombre, descripcion, estado, id) => {
         descripcion = @param1,
         estado = @param2
       WHERE id = @param3
+      RETURNING id
       `, [nombre, descripcion, estado, id]);
 };
 
@@ -58,5 +59,5 @@ export const contarClientes = id => {
 };
 
 export const eliminar = id => {
-  return query("DELETE FROM zonas WHERE id=@param0", [id]);
+  return query("DELETE FROM zonas WHERE id=@param0 RETURNING id", [id]);
 };

@@ -12,6 +12,7 @@ import {
 
 import { verifyToken } from '../../middleware/auth.js';
 import { checkRole } from '../../middleware/roles.js';
+import { crearLimiteAuth } from '../../middleware/rateLimit.js';
 
 const router = Router();
 
@@ -45,6 +46,7 @@ router.put(
   '/:id/fecha-instalacion',
   verifyToken,
   checkRole('admin'),
+  crearLimiteAuth({ soloFallos: true }),
   actualizarFechaInstalacion
 );
 

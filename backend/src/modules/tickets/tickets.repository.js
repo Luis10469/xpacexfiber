@@ -1,9 +1,7 @@
 import { query, transaccion } from '../../config/db.js';
 
-// Ejecuta fn(q) en una transacción; actualizar y registrarActualizacion aceptan `q`.
+// Ejecuta fn(q) en una transacción; las funciones con parámetro `q` la usan.
 export const enTransaccion = (fn) => transaccion(fn);
-
-import { puedeGestionarTickets } from './tickets.policy.js';
 
 export const obtenerTickets = async (filtros = {}, usuario) => {
   const {
@@ -54,7 +52,8 @@ export const obtenerTickets = async (filtros = {}, usuario) => {
       END AS tiene_respuesta_pendiente,
 
       c.id AS cliente_id,
-      u.nombre AS cliente
+      u.nombre AS cliente,
+      z.nombre AS zona
 
     FROM tickets t
 
@@ -63,6 +62,9 @@ export const obtenerTickets = async (filtros = {}, usuario) => {
 
     INNER JOIN usuarios u
       ON u.id = c.usuario_id
+
+    LEFT JOIN zonas z
+      ON z.id = c.zona_id
 
     LEFT JOIN UltimoMensaje um
       ON um.ticket_id = t.id
@@ -128,6 +130,10 @@ export const obtenerTicketPorId = async (id, usuario) => {
         u.correo,
         u.telefono,
 
+        c.direccion,
+        z.nombre AS zona,
+        p.nombre AS plan,
+
         tecnico.nombre AS tecnico
 
       FROM tickets t
@@ -138,6 +144,12 @@ export const obtenerTicketPorId = async (id, usuario) => {
       INNER JOIN usuarios u
         ON u.id = c.usuario_id
 
+      LEFT JOIN zonas z
+        ON z.id = c.zona_id
+
+      LEFT JOIN planes p
+        ON p.id = c.plan_id
+
       LEFT JOIN usuarios tecnico
         ON tecnico.id = t.tecnico_id
 
@@ -147,10 +159,12 @@ export const obtenerTicketPorId = async (id, usuario) => {
   return rows[0] || null;
 };
 
+// El administrador ve todo; el técnico, lo que tiene asignado; el cliente, lo suyo.
 export const filtroVisibilidad = (usuario, params) => {
-  if (puedeGestionarTickets(usuario)) return "";
+  if (usuario?.rol === 'admin') return "";
   params.push(usuario?.id);
-  return ` AND c.usuario_id = @param${params.length - 1}`;
+  const dueno = usuario?.rol === 'tecnico' ? 't.tecnico_id' : 'c.usuario_id';
+  return ` AND ${dueno} = @param${params.length - 1}`;
 };
 
 export const buscarClientePorUsuario = usuarioId => {
@@ -161,8 +175,8 @@ export const buscarClientePorUsuario = usuarioId => {
     `, [usuarioId]);
 };
 
-export const insertar = (cliente, asunto, descripcion, categoria, prioridad) => {
-  return query(`
+export const insertar = (clienteId, asunto, descripcion, categoria, prioridad, q = query) => {
+  return q(`
       INSERT INTO tickets
       (
         cliente_id,
@@ -182,11 +196,11 @@ export const insertar = (cliente, asunto, descripcion, categoria, prioridad) => 
         'Pendiente'
       )
       RETURNING id
-    `, [cliente[0].id, asunto.trim(), descripcion.trim(), categoria, prioridad]);
+    `, [clienteId, asunto, descripcion, categoria, prioridad]);
 };
 
-export const registrarCreacion = (ticketId, usuarioId) => {
-  return query(`
+export const registrarCreacion = (ticketId, usuarioId, q = query) => {
+  return q(`
       INSERT INTO ticket_historial
       (
         ticket_id,
@@ -333,20 +347,6 @@ export const registrarActualizacion = (id, usuarioId, estado, prioridad, q = que
     `, [id, usuarioId, `Ticket actualizado. Estado: ${estado}, Prioridad: ${prioridad}`]);
 };
 
-export const eliminarMensajes = id => {
-  return query(`
-      DELETE FROM ticket_mensajes
-      WHERE ticket_id = @param0
-    `, [id]);
-};
-
-export const eliminarHistorial = id => {
-  return query(`
-      DELETE FROM ticket_historial
-      WHERE ticket_id = @param0
-    `, [id]);
-};
-
 export const eliminar = id => {
   return query(`
       DELETE FROM tickets
@@ -377,8 +377,8 @@ export const listarMensajes = ticketId => {
     `, [ticketId]);
 };
 
-export const insertarMensaje = (ticketId, usuario, mensaje) => {
-  return query(`
+export const insertarMensaje = (ticketId, usuario, mensaje, q = query) => {
+  return q(`
         INSERT INTO ticket_mensajes
         (
           ticket_id,
@@ -394,8 +394,8 @@ export const insertarMensaje = (ticketId, usuario, mensaje) => {
       `, [ticketId, usuario.id, mensaje]);
 };
 
-export const registrarMensaje = (ticketId, usuario) => {
-  return query(`
+export const registrarMensaje = (ticketId, usuario, q = query) => {
+  return q(`
         INSERT INTO ticket_historial
         (
           ticket_id,
@@ -413,8 +413,8 @@ export const registrarMensaje = (ticketId, usuario) => {
       `, [ticketId, usuario.id]);
 };
 
-export const actualizarTrasRespuesta = ticketId => {
-  return query(`
+export const actualizarTrasRespuesta = (ticketId, q = query) => {
+  return q(`
           UPDATE tickets
           SET
             estado = 'Pendiente',
@@ -423,8 +423,8 @@ export const actualizarTrasRespuesta = ticketId => {
         `, [ticketId]);
 };
 
-export const reabrirTrasMensaje = ticketId => {
-  return query(`
+export const reabrirTrasMensaje = (ticketId, q = query) => {
+  return q(`
           UPDATE tickets
           SET
             estado = 'Respondido',

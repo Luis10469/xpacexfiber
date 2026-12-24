@@ -6,21 +6,26 @@ const respuesta = (mensaje) => (req, res) => {
   res.status(429).json({ message: mensaje });
 };
 
-// Límite general (se conserva para usos fuera de autenticación).
-export const limiter = rateLimit({
+// Tickets y mensajes: por cuenta y no por IP, porque varios vecinos pueden
+// salir a internet con la misma dirección. Va después de verifyToken.
+export const limiteEscritura = rateLimit({
   windowMs: minutos(process.env.RATE_LIMIT_WINDOW, 15),
   max: Number(process.env.RATE_LIMIT_MAX) || 100,
-  handler: respuesta('Demasiadas solicitudes, intente más tarde'),
+  keyGenerator: (req) => String(req.user.id),
+  handler: respuesta('Enviaste muchos mensajes seguidos. Espera unos minutos.'),
   standardHeaders: true,
   legacyHeaders: false,
 });
 
 // Límite estricto para login, registro y recuperación: pocos intentos por IP.
 // Cada ruta tiene su propio contador para que una no agote la cuota de otra.
-export const crearLimiteAuth = () =>
+// Con `soloFallos` lo que sale bien no cuenta: los vecinos que comparten IP
+// pueden ingresar, y quien prueba contraseñas se frena igual.
+export const crearLimiteAuth = ({ soloFallos = false } = {}) =>
   rateLimit({
     windowMs: minutos(process.env.AUTH_RATE_LIMIT_WINDOW, 15),
     max: Number(process.env.AUTH_RATE_LIMIT_MAX) || 10,
+    skipSuccessfulRequests: soloFallos,
     handler: respuesta('Demasiados intentos. Espera unos minutos e inténtalo de nuevo.'),
     standardHeaders: true,
     legacyHeaders: false,

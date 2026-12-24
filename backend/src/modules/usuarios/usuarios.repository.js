@@ -10,10 +10,7 @@ export const listar = () => {
         u.rol,
         u.estado,
 
-        CASE
-          WHEN c.id IS NULL THEN 0
-          ELSE 1
-        END AS es_cliente
+        c.plan_id IS NOT NULL AS tiene_plan
 
       FROM usuarios u
 
@@ -91,4 +88,27 @@ export const crearCliente = (id, codigo) => {
     NULL
   )
   `, [id, codigo]);
+};
+
+export const buscarCuenta = id => {
+  return query('SELECT id, nombre, correo, telefono, rol FROM usuarios WHERE id = @param0', [id]);
+};
+
+export const actualizarPerfil = (nombre, telefono, id) => {
+  return query(`
+      UPDATE usuarios
+      SET
+        nombre = @param0,
+        telefono = @param1
+      WHERE id = @param2
+      RETURNING id, nombre, correo, telefono, rol
+      `, [nombre, telefono, id]);
+};
+
+export const buscarContrasena = id => {
+  return query('SELECT contraseña FROM usuarios WHERE id = @param0', [id]);
+};
+
+export const actualizarContrasena = (hash, id) => {
+  return query('UPDATE usuarios SET contraseña = @param0 WHERE id = @param1', [hash, id]);
 };

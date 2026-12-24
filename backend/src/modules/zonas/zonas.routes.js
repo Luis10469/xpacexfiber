@@ -24,15 +24,18 @@ router.get("/public", getZonasPublicas);
 // RUTAS PROTEGIDAS
 // ==========================
 
+// Trae cuántos clientes hay por zona: solo para el panel de administración.
 router.get(
   "/",
   verifyToken,
+  checkRole("admin"),
   getZonas
 );
 
 router.get(
   "/:id",
   verifyToken,
+  checkRole("admin"),
   getZonaById
 );
 

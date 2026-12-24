@@ -4,12 +4,13 @@ import jwt from 'jsonwebtoken';
 import { sendMail } from '../../config/mail.js';
 import dotenv from 'dotenv';
 import resetPasswordTemplate from "../../templates/auth/resetPasswordTemplate.js";
+import bienvenidaTemplate from "../../templates/auth/bienvenidaTemplate.js";
 import { registrarLogin } from "../loginLogs/loginLogs.service.js";
 import { AppError } from '../../errors/AppError.js';
-import { escapeHtml } from '../../utils/escapeHtml.js';
 import { obtenerUrlFrontend } from '../../config/frontend.js';
 
-import { datosCuenta, validarContrasena } from '../../utils/cuentas.js';
+import { datosCuenta, esCorreoRepetido, validarContrasena } from '../../utils/cuentas.js';
+import { firmarSesion, huellaEnlace } from '../../utils/sesion.js';
 dotenv.config();
 
 // Mismo mensaje si el correo no existe o la contraseña está mal: así nadie
@@ -17,6 +18,7 @@ dotenv.config();
 const CREDENCIALES_INVALIDAS = "Correo o contraseña incorrectos.";
 // Hash de relleno para que un correo inexistente tarde lo mismo que uno real.
 const HASH_RELLENO = bcrypt.hashSync("relleno-para-igualar-tiempos", 10);
+const MAX_INTENTOS = 5;
 const RESPUESTA_RECUPERACION = "Si el correo está registrado, te enviaremos un enlace para restablecer tu contraseña.";
 
 export const login = async (datos, contexto) => {
@@ -43,65 +45,40 @@ export const login = async (datos, contexto) => {
     });
   }
   const user = rows[0];
-  if (user.bloqueado_hasta && new Date(user.bloqueado_hasta) > new Date()) {
-    await registrarLogin({
-      usuario_id: user.id,
-      correo: user.correo,
-      ip: contexto.ip,
-      navegador: contexto.navegador,
-      estado: "Cuenta bloqueada"
-    });
+  const anotar = (estado) => registrarLogin({
+    usuario_id: user.id,
+    correo: user.correo,
+    ip: contexto.ip,
+    navegador: contexto.navegador,
+    estado
+  });
+  const [intento] = await repository.contarIntento(user);
+  if (!intento || intento.intentos_fallidos > MAX_INTENTOS) {
+    // Pasó del cupo sin quedar bloqueada (varias peticiones a la vez): se bloquea aquí.
+    if (intento) await repository.bloquearUsuario(user);
+    await anotar("Cuenta bloqueada");
     throw new AppError(403, {
       message: "Tu cuenta está bloqueada temporalmente. Intenta nuevamente más tarde."
     });
   }
-  const validPassword = await bcrypt.compare(contraseña, user.contraseña);
-  if (!validPassword) {
-    const intentos = (user.intentos_fallidos || 0) + 1;
-    if (intentos >= 5) {
-      const bloqueo = new Date(Date.now() + 15 * 60 * 1000);
-      await repository.bloquearUsuario(bloqueo, user);
-      await registrarLogin({
-        usuario_id: user.id,
-        correo: user.correo,
-        ip: contexto.ip,
-        navegador: contexto.navegador,
-        estado: "Cuenta bloqueada"
-      });
+  if (!(await bcrypt.compare(contraseña, user.contraseña))) {
+    if (intento.intentos_fallidos === MAX_INTENTOS) {
+      await repository.bloquearUsuario(user);
+      await anotar("Cuenta bloqueada");
       throw new AppError(403, {
         message: "Cuenta bloqueada durante 15 minutos por demasiados intentos."
       });
     }
-    await repository.actualizarIntentos(intentos, user);
-    await registrarLogin({
-      usuario_id: user.id,
-      correo: user.correo,
-      ip: contexto.ip,
-      navegador: contexto.navegador,
-      estado: "Contraseña incorrecta"
-    });
+    await anotar("Contraseña incorrecta");
     throw new AppError(401, {
       message: CREDENCIALES_INVALIDAS
     });
   }
   await repository.reiniciarIntentos(user);
-  await registrarLogin({
-    usuario_id: user.id,
-    correo: user.correo,
-    ip: contexto.ip,
-    navegador: contexto.navegador,
-    estado: "Exitoso"
-  });
-  const token = jwt.sign({
-    id: user.id,
-    rol: user.rol,
-    correo: user.correo
-  }, process.env.JWT_SECRET, {
-    expiresIn: process.env.JWT_EXPIRES_IN
-  });
+  await anotar("Exitoso");
   return {
     message: "Inicio de sesión exitoso",
-    token,
+    token: firmarSesion(user),
     user: {
       id: user.id,
       nombre: user.nombre,
@@ -120,26 +97,38 @@ export const register = async (datos = {}) => {
     });
   }
   const hash = await bcrypt.hash(contraseña, 10);
-  await repository.insertarUsuario(nombre, correo, hash, telefono);
-  const nuevoUsuario = await repository.buscarUsuarioRegistrado(correo);
-  const usuarioCreado = nuevoUsuario[0];
-  if (!usuarioCreado) {
-    throw new Error("No se pudo obtener el usuario creado.");
-  }
-  const codigoContrato = `WC-${Date.now()}`;
-  await repository.crearClienteInicial(usuarioCreado, codigoContrato);
-  setImmediate(() => {
-    sendMail({
-      to: correo,
-      subject: "Bienvenido a Spacex Fiber",
-      html: `<h1>Hola ${escapeHtml(nombre)}</h1><p>Tu registro fue exitoso.</p>`
-    }).catch(e => {
-      console.error("No se pudo enviar el correo:", e.message);
+  let usuario;
+  try {
+    // La cuenta y su ficha de cliente se crean juntas o no se crea ninguna.
+    usuario = await repository.enTransaccion(async (q) => {
+      const [nuevo] = await repository.insertarUsuario(nombre, correo, hash, telefono, q);
+      await repository.crearClienteInicial(nuevo, `WC-${Date.now()}`, q);
+      return nuevo;
     });
+  } catch (error) {
+    if (esCorreoRepetido(error)) {
+      throw new AppError(400, { message: 'El correo ya está registrado' });
+    }
+    throw error;
+  }
+  // En segundo plano: si el correo falla, la cuenta queda creada igual.
+  setImmediate(async () => {
+    try {
+      await sendMail({
+        to: correo,
+        subject: "Tu cuenta de SPEFIBER está lista",
+        html: bienvenidaTemplate({
+          nombre,
+          link: `${obtenerUrlFrontend()}/login`
+        })
+      });
+    } catch (e) {
+      console.error("No se pudo enviar el correo:", e.message);
+    }
   });
   return {
     message: 'Usuario registrado exitosamente',
-    user: nuevoUsuario[0]
+    user: usuario
   };
 };
 export const recoverPassword = async datos => {
@@ -165,14 +154,14 @@ export const recoverPassword = async datos => {
   });
   const fechaExpiracion = new Date(Date.now() + 30 * 60 * 1000);
   await repository.invalidarTokens(usuario);
-  await repository.guardarToken(usuario, token, fechaExpiracion);
+  await repository.guardarToken(usuario, huellaEnlace(token), fechaExpiracion);
   const link = `${urlFrontend}/reset-password/${token}`;
   // El correo sale en segundo plano para que la respuesta tarde lo mismo
   // exista o no el correo. Un fallo de envío queda en el log del servidor.
   setImmediate(() => {
     sendMail({
       to: usuario.correo,
-      subject: 'Recuperación de contraseña - Spacex Fiber',
+      subject: 'Cambia tu contraseña de SPEFIBER',
       html: resetPasswordTemplate({
         nombre: usuario.nombre,
         link
@@ -199,21 +188,17 @@ export const resetPassword = async (datos = {}) => {
       message: "El enlace ha expirado o no es válido."
     });
   }
-  const rows = await repository.buscarTokenDisponible(token);
-  if (rows.length === 0) {
-    throw new AppError(400, {
-      message: "El enlace no es válido o ya fue utilizado."
-    });
-  }
-  const reset = rows[0];
-  if (new Date(reset.fecha_expiracion) < new Date()) {
-    throw new AppError(400, {
-      message: "El enlace ha expirado."
-    });
-  }
   const hash = await bcrypt.hash(contraseña, 10);
-  await repository.actualizarPassword(hash, reset);
-  await repository.marcarTokenUsado(reset);
+  // El enlace se gasta y la contraseña cambia juntos: no sirve dos veces ni a medias.
+  await repository.enTransaccion(async (q) => {
+    const [enlace] = await repository.usarEnlace(huellaEnlace(token), q);
+    if (!enlace) {
+      throw new AppError(400, {
+        message: "El enlace no es válido o ya fue utilizado."
+      });
+    }
+    await repository.actualizarPassword(hash, enlace.usuario_id, q);
+  });
   return {
     message: "Contraseña actualizada correctamente."
   };

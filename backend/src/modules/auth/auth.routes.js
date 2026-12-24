@@ -15,7 +15,7 @@ const router = Router();
 // AUTENTICACIÓN
 // ==========================
 
-router.post('/login', crearLimiteAuth(), login);
+router.post('/login', crearLimiteAuth({ soloFallos: true }), login);
 
 router.post('/register', crearLimiteAuth(), register);
 

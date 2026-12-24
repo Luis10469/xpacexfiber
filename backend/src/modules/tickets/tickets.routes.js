@@ -15,106 +15,24 @@ import {
 
 import { verifyToken } from "../../middleware/auth.js";
 import { checkRole } from "../../middleware/roles.js";
+import { limiteEscritura } from '../../middleware/rateLimit.js';
 
 const router = Router();
 
-// ======================================
-// DASHBOARD
-// ======================================
+// Solo administración
+router.get("/dashboard", verifyToken, checkRole("admin"), getDashboard);
+router.get("/tecnicos", verifyToken, checkRole("admin"), getTecnicos);
+router.delete("/:id", verifyToken, checkRole("admin"), deleteTicket);
 
-router.get(
-  "/dashboard",
-  verifyToken,
-  getDashboard
-);
+// El técnico solo alcanza los que tiene asignados (lo filtra el repositorio)
+router.put("/:id", verifyToken, checkRole("admin", "tecnico"), updateTicket);
 
-// ======================================
-// TÉCNICOS
-// ======================================
-
-router.get(
-  "/tecnicos",
-  verifyToken,
-  checkRole("admin"),
-  getTecnicos
-);
-
-// ======================================
-// LISTAR TICKETS
-// ======================================
-
-router.get(
-  "/",
-  verifyToken,
-  getTickets
-);
-
-// ======================================
-// MENSAJES
-// ======================================
-
-router.get(
-  "/:id/mensajes",
-  verifyToken,
-  getMensajes
-);
-
-router.post(
-  "/:id/mensajes",
-  verifyToken,
-  enviarMensaje
-);
-
-// ======================================
-// HISTORIAL
-// ======================================
-
-router.get(
-  "/:id/historial",
-  verifyToken,
-  getHistorial
-);
-
-// ======================================
-// TICKET POR ID
-// ======================================
-
-router.get(
-  "/:id",
-  verifyToken,
-  getTicketById
-);
-
-// ======================================
-// CREAR TICKET
-// ======================================
-
-router.post(
-  "/",
-  verifyToken,
-  createTicket
-);
-
-// ======================================
-// ACTUALIZAR TICKET
-// ======================================
-
-router.put(
-  "/:id",
-  verifyToken,
-  checkRole("admin"),
-  updateTicket
-);
-
-// ======================================
-// ELIMINAR TICKET
-// ======================================
-
-router.delete(
-  "/:id",
-  verifyToken,
-  checkRole("admin"),
-  deleteTicket
-);
+// Cualquier sesión: cada quien ve lo suyo
+router.get("/", verifyToken, getTickets);
+router.post("/", verifyToken, limiteEscritura, createTicket);
+router.get("/:id", verifyToken, getTicketById);
+router.get("/:id/mensajes", verifyToken, getMensajes);
+router.post("/:id/mensajes", verifyToken, limiteEscritura, enviarMensaje);
+router.get("/:id/historial", verifyToken, getHistorial);
 
 export default router;

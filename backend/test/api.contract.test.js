@@ -18,11 +18,13 @@ let inesperadas = 0;
 // Sesiones activas simuladas: verifyToken confirma en la base que el usuario
 // sigue activo. Esa consulta se resuelve aquí y no cuenta en `consultas`.
 const sesiones = new Map();
+const claves = new Map(); // id -> contraseña cifrada; sin entrada vale CLAVE_SESION
+const CLAVE_SESION = 'clave-cifrada-de-la-sesion-de-prueba';
 let correos = [];
 const consultaSimulada = async (sql, params = []) => {
-      if (sql.startsWith('SELECT id, rol, correo FROM usuarios WHERE id = @param0 AND estado = TRUE')) {
+      if (/^SELECT id, rol, correo\b.* FROM usuarios WHERE id = @param0 AND estado = TRUE/.test(sql)) {
         const rol = sesiones.get(params[0]);
-        return rol ? [{ id: params[0], rol, correo: 'sesion@example.invalid' }] : [];
+        return rol ? [{ id: params[0], rol, correo: 'sesion@example.invalid', contraseña: claves.get(params[0]) ?? CLAVE_SESION }] : [];
       }
       consultas.push({ sql, params });
       if (!respuestas.length) inesperadas++;
@@ -53,20 +55,23 @@ mock.module(new URL('../src/config/mail.js', import.meta.url).href, {
 });
 
 const { default: app } = await import('../src/app.js');
+const { firmarSesion } = await import('../src/utils/sesion.js');
 const server = app.listen(0, '127.0.0.1');
 await once(server, 'listening');
 const baseURL = `http://127.0.0.1:${server.address().port}`;
 after(() => new Promise((resolve) => server.close(resolve)));
-beforeEach(() => { respuestas = []; consultas = []; inesperadas = 0; correos = []; sesiones.clear(); });
+beforeEach(() => { respuestas = []; consultas = []; inesperadas = 0; correos = []; sesiones.clear(); claves.clear(); });
 afterEach(() => {
   assert.equal(inesperadas, 0, 'No deben ejecutarse consultas fuera del escenario de prueba');
   assert.equal(respuestas.length, 0, 'Deben consumirse las respuestas SQL esperadas');
 });
 
+const tokenDe = (id, rol) => firmarSesion({ id, rol, contraseña: claves.get(id) ?? CLAVE_SESION });
+
 async function request(path, { rol, id = 71, method = 'GET', body, token, activo = true } = {}) {
   const headers = { 'Content-Type': 'application/json' };
   if (rol && activo) sesiones.set(id, rol);
-  if (rol) headers.Authorization = `Bearer ${jwt.sign({ id, rol }, process.env.JWT_SECRET)}`;
+  if (rol) headers.Authorization = `Bearer ${tokenDe(id, rol)}`;
   if (token) headers.Authorization = `Bearer ${token}`;
   const response = await fetch(baseURL + path, {
     method, headers, ...(body === undefined ? {} : { body: JSON.stringify(body) }),
@@ -189,7 +194,7 @@ const usuarioPrueba = {
 };
 
 test('login exitoso conserva el JWT, sus roles y el registro de auditoría', async () => {
-  respuestas = [[usuarioPrueba], [], []];
+  respuestas = [[usuarioPrueba], [{ intentos_fallidos: 1 }], [], []];
   const resultado = await request('/api/auth/login', {
     method: 'POST', body: { correo: usuarioPrueba.correo, contraseña: 'password-de-prueba' },
   });
@@ -198,19 +203,20 @@ test('login exitoso conserva el JWT, sus roles y el registro de auditoría', asy
   assert.equal(token.id, 71);
   assert.equal(token.rol, 'cliente');
   assert.equal(resultado.body.user.nombre, usuarioPrueba.nombre);
-  assert.match(consultas[2].sql, /INSERT INTO login_logs/);
-  assert.equal(consultas[2].params[4], 'Exitoso');
+  assert.match(consultas[3].sql, /INSERT INTO login_logs/);
+  assert.equal(consultas[3].params[4], 'Exitoso');
 });
 
 test('el quinto intento incorrecto bloquea la cuenta y conserva el 403', async () => {
-  respuestas = [[{ ...usuarioPrueba, intentos_fallidos: 4 }], [], []];
+  respuestas = [[usuarioPrueba], [{ intentos_fallidos: 5 }], [], []];
   const resultado = await request('/api/auth/login', {
     method: 'POST', body: { correo: usuarioPrueba.correo, contraseña: 'incorrecta' },
   });
   assert.equal(resultado.status, 403);
   assert.equal(resultado.body.message, 'Cuenta bloqueada durante 15 minutos por demasiados intentos.');
-  assert.equal(consultas[1].params[1], 71);
-  assert.equal(consultas[2].params[4], 'Cuenta bloqueada');
+  assert.match(consultas[2].sql, /bloqueado_hasta = NOW\(\) \+ INTERVAL '15 minutes'/);
+  assert.deepEqual(consultas[2].params, [71]);
+  assert.equal(consultas[3].params[4], 'Cuenta bloqueada');
 });
 
 test('un usuario inexistente queda registrado en la auditoría', async () => {
@@ -224,7 +230,7 @@ test('un usuario inexistente queda registrado en la auditoría', async () => {
 });
 
 test('una contraseña incorrecta responde igual que un correo inexistente', async () => {
-  respuestas = [[{ ...usuarioPrueba, intentos_fallidos: 1 }], [], []];
+  respuestas = [[usuarioPrueba], [{ intentos_fallidos: 2 }], []];
   const resultado = await request('/api/auth/login', {
     method: 'POST', body: { correo: usuarioPrueba.correo, contraseña: 'incorrecta' },
   });
@@ -240,8 +246,7 @@ test('un usuario desactivado o eliminado pierde el acceso aunque su token no hay
 
 test('el rol se toma de la base: un token que dice admin no sirve si la cuenta es cliente', async () => {
   sesiones.set(71, 'cliente');
-  const token = jwt.sign({ id: 71, rol: 'admin' }, process.env.JWT_SECRET);
-  assert.equal((await request('/api/clientes', { token })).status, 403);
+  assert.equal((await request('/api/clientes', { token: tokenDe(71, 'admin') })).status, 403);
   assert.equal(consultas.length, 0);
 });
 
@@ -307,7 +312,7 @@ test('la creación de usuarios conserva el hash y los parámetros de persistenci
 });
 
 test('la actualización de clientes conserva los campos de servicio y facturación', async () => {
-  respuestas = [[], [], [], []]; // BEGIN, UPDATE usuario, UPDATE servicio, COMMIT
+  respuestas = [[], [{ usuario_id: 71 }], [], []]; // BEGIN, UPDATE servicio, UPDATE usuario, COMMIT
   const resultado = await request('/api/clientes/8', {
     rol: 'admin', method: 'PUT', body: {
       usuario_id: 71, nombre: 'Prueba', correo: 'prueba@example.invalid', telefono: '',
@@ -315,7 +320,7 @@ test('la actualización de clientes conserva los campos de servicio y facturaci�
     },
   });
   assert.equal(resultado.status, 200);
-  assert.deepEqual(consultas[2].params, [2, 3, 'Dirección de prueba', 'activo', 12, 6, '8']);
+  assert.deepEqual(consultas[1].params, [2, 3, 'Dirección de prueba', 'activo', 12, 6, '8']);
 });
 
 test('el cambio de instalación autentica al administrador y conserva la auditoría', async () => {
@@ -330,20 +335,22 @@ test('el cambio de instalación autentica al administrador y conserva la auditor
 });
 
 test('publicar noticias deduplica los destinatarios y conserva parámetros seguros', async () => {
-  respuestas = [[{ id: 71 }, { id: 72 }], [{ id: 9 }], [{ id: 1 }, { id: 2 }]];
+  respuestas = [[{ id: 71 }, { id: 72 }], [], [{ id: 9 }], [{ id: 1 }, { id: 2 }], []];
   const resultado = await request('/api/noticias', {
     rol: 'admin', method: 'POST', body: {
       titulo: ' Aviso ', contenido: ' Mensaje ', tipo: 'aviso', destinatario_tipo: 'especificos', usuario_ids: [71, 72, 71],
     },
   });
   assert.equal(resultado.status, 201);
+  assert.equal(resultado.body.destinatarios, 2);
   assert.deepEqual(consultas[0].params, [71, 72]);
-  assert.deepEqual(consultas[2].params, [9, 'Aviso', 'Mensaje', 71, 72]);
-  assert.match(consultas[2].sql, /IN \(@param3, @param4\)/);
+  assert.deepEqual(consultas.map((c) => c.sql.trim().split(/\s+/)[0].toUpperCase()), ['SELECT', 'BEGIN', 'INSERT', 'INSERT', 'COMMIT']);
+  assert.deepEqual(consultas[3].params, [9, 'Aviso', 'Mensaje', 71, 72]);
+  assert.match(consultas[3].sql, /IN \(@param3, @param4\)/);
 });
 
 test('el registro público conserva la creación del usuario y su cliente inicial', async () => {
-  respuestas = [[], [], [{ id: 71, nombre: 'Prueba', correo: 'prueba@example.invalid', rol: 'cliente' }], []];
+  respuestas = [[], [], [{ id: 71, nombre: 'Prueba', correo: 'prueba@example.invalid', rol: 'cliente' }], [], []];
   const resultado = await request('/api/auth/register', {
     method: 'POST', body: { nombre: 'Prueba', correo: 'prueba@example.invalid', contraseña: 'password-de-prueba', telefono: '' },
   });
@@ -375,13 +382,14 @@ test('reportes conserva los meses vacíos y distingue ausencia de datos de error
 });
 
 test('un cliente responde a su ticket y se conserva la transición de estado', async () => {
-  respuestas = [[{ id: 9, estado: 'Respondido' }], [], [], []];
+  respuestas = [[{ id: 9, estado: 'Respondido' }], [], [], [], [], []];
   const resultado = await request('/api/tickets/9/mensajes', {
     rol: 'cliente', method: 'POST', body: { mensaje: ' Mensaje de prueba ' },
   });
   assert.equal(resultado.status, 201);
-  assert.deepEqual(consultas[1].params, ['9', 71, 'Mensaje de prueba']);
-  assert.equal(consultas.length, 4);
+  assert.deepEqual(consultas[2].params, ['9', 71, 'Mensaje de prueba']);
+  // El mensaje, su historial y el cambio de estado van en una sola transacción.
+  assert.deepEqual(verbos(), ['SELECT', 'BEGIN', 'INSERT', 'INSERT', 'UPDATE', 'COMMIT']);
 });
 
 // ---------------------------------------------------------------------------
@@ -512,7 +520,7 @@ test('no se borra una zona con clientes: responde 409 y no ejecuta el DELETE', a
 });
 
 test('una zona sin clientes sí se puede borrar', async () => {
-  respuestas = [[{ total: 0 }], []];
+  respuestas = [[{ total: 0 }], [{ id: 5 }]];
   const r = await request('/api/zonas/5', { rol: 'admin', method: 'DELETE' });
   assert.equal(r.status, 200);
   assert.match(consultas[1].sql, /DELETE FROM zonas/);
@@ -531,7 +539,7 @@ test('editar cliente con un estado inventado responde 400 y no escribe', async (
 });
 
 test('editar cliente convierte plan y zona vacíos en null y escribe en una transacción', async () => {
-  respuestas = [[], [], [], []];
+  respuestas = [[], [{ usuario_id: 7 }], [], []];
   const r = await request('/api/clientes/3', {
     rol: 'admin', method: 'PUT',
     body: { usuario_id: 7, nombre: ' Ana ', correo: 'ana@ejemplo.test', telefono: '', plan_id: '', zona_id: '', direccion: 'Calle 1', estado: 'activo', dia_facturacion: '', dias_vencimiento: '' },
@@ -539,8 +547,8 @@ test('editar cliente convierte plan y zona vacíos en null y escribe en una tran
   assert.equal(r.status, 200);
   const sqls = consultas.map((c) => c.sql.trim().split(/\s+/)[0].toUpperCase());
   assert.deepEqual(sqls, ['BEGIN', 'UPDATE', 'UPDATE', 'COMMIT']);
-  assert.deepEqual(consultas[1].params, ['Ana', 'ana@ejemplo.test', null, 7]);
-  assert.deepEqual(consultas[2].params.slice(0, 6), [null, null, 'Calle 1', 'activo', null, null]);
+  assert.deepEqual(consultas[1].params.slice(0, 6), [null, null, 'Calle 1', 'activo', null, null]);
+  assert.deepEqual(consultas[2].params, ['Ana', 'ana@ejemplo.test', null, 7]);
 });
 
 test('contraseña equivocada al cambiar la instalación responde 403 (no 401, que cerraría la sesión) y no escribe', async () => {
@@ -735,3 +743,496 @@ test('solo se ofrecen técnicos con la cuenta activa', async () => {
   assert.equal((await request('/api/tickets/tecnicos', { rol: 'admin' })).status, 200);
   assert.match(consultas[0].sql, /estado = TRUE/);
 });
+
+test('si falla el envío a las personas, el aviso no queda publicado (ROLLBACK)', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  respuestas = [[], [{ id: 9 }], new Error('Fallo simulado de SQL'), []];
+  const r = await request('/api/noticias', { rol: 'admin', method: 'POST', body: { titulo: 'Aviso', contenido: 'Mensaje', tipo: 'aviso' } });
+  assert.equal(r.status, 500);
+  assert.equal(consultas.at(-1).sql, 'ROLLBACK');
+});
+
+test('un aviso con un título de más de 200 letras responde 400 sin consultar la base', async () => {
+  const r = await request('/api/noticias', { rol: 'admin', method: 'POST', body: { titulo: 'a'.repeat(201), contenido: 'Mensaje' } });
+  assert.equal(r.status, 400);
+  assert.match(r.body.message, /200/);
+  assert.equal(consultas.length, 0);
+});
+
+// Técnico: solo lo que tiene asignado
+test('un técnico solo lista los tickets que tiene asignados', async () => {
+  respuestas = [[]];
+  assert.equal((await request('/api/tickets', { rol: 'tecnico' })).status, 200);
+  assert.match(consultas[0].sql, /t\.tecnico_id\s*=\s*@param0/);
+  assert.deepEqual(consultas[0].params, [71]);
+});
+
+for (const ruta of ['', '/mensajes', '/historial']) {
+  test(`un técnico no abre un ticket que no tiene asignado (${ruta || 'detalle'})`, async () => {
+    respuestas = [[]];
+    assert.equal((await request(`/api/tickets/9${ruta}`, { rol: 'tecnico' })).status, 404);
+    assert.match(consultas[0].sql, /t\.tecnico_id\s*=\s*@param1/);
+    assert.deepEqual(consultas[0].params, ['9', 71]);
+  });
+}
+
+test('un técnico cambia el estado de su ticket y conserva la prioridad y la asignación', async () => {
+  respuestas = [[{ id: 9, estado: 'Pendiente', prioridad: 'Media', tecnico_id: 71 }], [], [], [], []];
+  const r = await request('/api/tickets/9', { rol: 'tecnico', method: 'PUT', body: { estado: 'En proceso' } });
+  assert.equal(r.status, 200);
+  assert.deepEqual(consultas[0].params, ['9', 71]);
+  assert.deepEqual(consultas[2].params, ['En proceso', 'Media', 71, '9']);
+});
+
+test('un técnico no cambia un ticket ajeno', async () => {
+  respuestas = [[]];
+  const r = await request('/api/tickets/9', { rol: 'tecnico', method: 'PUT', body: { estado: 'Resuelto' } });
+  assert.equal(r.status, 404);
+  assert.equal(consultas.length, 1);
+});
+
+for (const [caso, estadoActual, cuerpo] of [
+  ['la prioridad', 'Pendiente', { prioridad: 'Alta' }],
+  ['el técnico asignado', 'Pendiente', { tecnico_id: 4 }],
+  ['el estado a Cerrado', 'Resuelto', { estado: 'Cerrado' }],
+  ['un ticket ya cerrado', 'Cerrado', { estado: 'En proceso' }],
+]) {
+  test(`un técnico no puede cambiar ${caso}`, async () => {
+    respuestas = [[{ id: 9, estado: estadoActual, prioridad: 'Media', tecnico_id: 71 }]];
+    const r = await request('/api/tickets/9', { rol: 'tecnico', method: 'PUT', body: cuerpo });
+    assert.equal(r.status, 403);
+    assert.equal(consultas.length, 1);
+  });
+}
+
+test('un cliente no puede cambiar el estado de un ticket', async () => {
+  const r = await request('/api/tickets/9', { rol: 'cliente', method: 'PUT', body: { estado: 'Resuelto' } });
+  assert.equal(r.status, 403);
+  assert.equal(consultas.length, 0);
+});
+
+for (const rol of ['cliente', 'tecnico']) {
+  test(`las cifras generales de soporte no se le muestran a un ${rol}`, async () => {
+    assert.equal((await request('/api/tickets/dashboard', { rol })).status, 403);
+    assert.equal(consultas.length, 0);
+  });
+}
+
+test('un técnico no puede consultar la ficha de un cliente', async () => {
+  respuestas = [[]];
+  assert.equal((await request('/api/clientes/8', { rol: 'tecnico' })).status, 404);
+  assert.match(consultas[0].sql, /c\.usuario_id\s*=\s*@param1/);
+  assert.deepEqual(consultas[0].params, ['8', 71]);
+});
+
+// Mi cuenta: la misma para los tres roles
+const miCuenta = { id: 71, nombre: 'Ana', correo: 'ana@example.invalid', telefono: '300 123 4567', rol: 'cliente' };
+
+for (const [metodo, ruta] of [['GET', '/yo'], ['PUT', '/yo'], ['PUT', '/yo/contrasena']]) {
+  test(`mi cuenta exige sesión: ${metodo} ${ruta}`, async () => {
+    assert.equal((await request(`/api/usuarios${ruta}`, { method: metodo, ...(metodo === 'PUT' ? { body: {} } : {}) })).status, 401);
+    assert.equal(consultas.length, 0);
+  });
+}
+
+for (const rol of ['admin', 'tecnico', 'cliente']) {
+  test(`un ${rol} ve los datos de su propia cuenta`, async () => {
+    respuestas = [[{ ...miCuenta, rol }]];
+    assert.deepEqual(await request('/api/usuarios/yo', { rol }), { status: 200, body: { ...miCuenta, rol } });
+    assert.deepEqual(consultas[0].params, [71]);
+    assert.doesNotMatch(consultas[0].sql, /contraseña|\*/);
+  });
+}
+
+test('en mi cuenta solo se cambian el nombre y el teléfono', async () => {
+  respuestas = [[miCuenta]];
+  const r = await request('/api/usuarios/yo', {
+    rol: 'cliente', method: 'PUT',
+    body: { nombre: ' Ana ', telefono: '300 123 4567', rol: 'admin', correo: 'otro@example.invalid', estado: false, id: 1 },
+  });
+  assert.deepEqual(r, { status: 200, body: miCuenta });
+  assert.deepEqual(consultas[0].params, ['Ana', '300 123 4567', 71]);
+  assert.doesNotMatch(consultas[0].sql, /(rol|correo|estado)\s*=/);
+});
+
+test('mi cuenta sin nombre o con un teléfono imposible responde 400 por campo, sin escribir', async () => {
+  const r = await request('/api/usuarios/yo', { rol: 'cliente', method: 'PUT', body: { nombre: ' ', telefono: 'abc' } });
+  assert.equal(r.status, 400);
+  assert.deepEqual(Object.keys(r.body.campos).sort(), ['nombre', 'telefono']);
+  assert.equal(consultas.length, 0);
+});
+
+test('cambiar mi contraseña con la actual equivocada responde 403 (no 401, que cerraría la sesión) y no escribe', async () => {
+  respuestas = [[{ contraseña: usuarioPrueba.contraseña }]];
+  const r = await request('/api/usuarios/yo/contrasena', { rol: 'cliente', method: 'PUT', body: { actual: 'otra-cosa', nueva: 'contraseña-nueva' } });
+  assert.equal(r.status, 403);
+  assert.ok(r.body.campos.actual);
+  assert.equal(consultas.length, 1);
+});
+
+for (const [caso, cuerpo, campo] of [
+  ['sin la actual', { nueva: 'contraseña-nueva' }, 'actual'],
+  ['con una nueva corta', { actual: 'password-de-prueba', nueva: '1234567' }, 'nueva'],
+  ['con la misma de antes', { actual: 'password-de-prueba', nueva: 'password-de-prueba' }, 'nueva'],
+]) {
+  test(`cambiar mi contraseña ${caso} responde 400 sin consultar la base`, async () => {
+    const r = await request('/api/usuarios/yo/contrasena', { rol: 'cliente', method: 'PUT', body: cuerpo });
+    assert.equal(r.status, 400);
+    assert.ok(r.body.campos[campo]);
+    assert.equal(consultas.length, 0);
+  });
+}
+
+test('cambiar mi contraseña guarda la nueva cifrada en mi propia cuenta', async () => {
+  respuestas = [[{ contraseña: usuarioPrueba.contraseña }], []];
+  const r = await request('/api/usuarios/yo/contrasena', { rol: 'tecnico', method: 'PUT', body: { actual: 'password-de-prueba', nueva: 'contraseña-nueva' } });
+  assert.equal(r.status, 200);
+  assert.equal(await bcrypt.compare('contraseña-nueva', consultas[1].params[0]), true);
+  assert.equal(consultas[1].params[1], 71);
+  assert.ok(!JSON.stringify(r.body).includes('contraseña-nueva'));
+});
+
+test('cambiar mi contraseña tiene límite de intentos', async () => {
+  sesiones.set(71, 'cliente');
+  const r = await fetch(`${baseURL}/api/usuarios/yo/contrasena`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tokenDe(71, 'cliente')}` },
+    body: '{}',
+  });
+  assert.equal(r.status, 400);
+  assert.ok(r.headers.get('ratelimit-limit'));
+});
+
+// Ingresos al sistema
+test('los ingresos al sistema llegan por páginas, no todos de una vez', async () => {
+  respuestas = [[]];
+  assert.equal((await request('/api/login-logs', { rol: 'admin' })).status, 200);
+  assert.match(consultas[0].sql, /ORDER BY id DESC\s+LIMIT 50/);
+  assert.deepEqual(consultas[0].params, []);
+});
+
+test('los ingresos se buscan por correo o IP, por resultado y desde un punto', async () => {
+  respuestas = [[], []];
+  await request('/api/login-logs?buscar=ana&resultado=fallidos&antes=50', { rol: 'admin' });
+  assert.deepEqual(consultas[0].params, ['%ana%', 50]);
+  assert.match(consultas[0].sql, /estado <> 'Exitoso'/);
+  assert.match(consultas[0].sql, /id < @param1/);
+  await request('/api/login-logs?resultado=exitosos&antes=abc', { rol: 'admin' });
+  assert.deepEqual(consultas[1].params, []);
+  assert.match(consultas[1].sql, /estado = 'Exitoso'/);
+});
+
+test('el catálogo público no revela cuántos clientes tiene cada plan', async () => {
+  respuestas = [[{ id: 1, nombre: 'Hogar' }]];
+  assert.equal((await request('/api/planes/public')).status, 200);
+  assert.doesNotMatch(consultas[0].sql, /clientes|COUNT/i);
+});
+
+test('los correos de bienvenida y de recuperación llevan la marca SPEFIBER', async () => {
+  respuestas = [[], [], [{ id: 71, nombre: 'Ana', correo: 'ana@example.invalid', rol: 'cliente' }], [], [], [usuarioPrueba], [], []];
+  await request('/api/auth/register', { method: 'POST', body: { nombre: 'Ana', correo: 'ana@example.invalid', contraseña: 'password-de-prueba' } });
+  await request('/api/auth/recover-password', { method: 'POST', body: { correo: usuarioPrueba.correo } });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(correos.length, 2);
+  for (const { subject, html } of correos) {
+    assert.match(subject, /SPEFIBER/);
+    assert.match(html, /SPEFIBER/);
+    assert.doesNotMatch(subject + html, /space ?x|wificonnect/i);
+    assert.doesNotMatch(html, /cid:/, 'sin imágenes adjuntas');
+    assert.doesNotMatch(html, /\p{Extended_Pictographic}/u);
+  }
+});
+
+// Quien se registra en el sitio tiene ficha, pero todavía no tiene plan
+test('dar servicio a quien se registró en el sitio completa su ficha en vez de rechazarla', async () => {
+  respuestas = [[{ id: 8, plan_id: null }], []];
+  const r = await request('/api/clientes', { rol: 'admin', method: 'POST', body: { usuario_id: 71, plan_id: 2, zona_id: 3, direccion: ' Calle 1 ' } });
+  assert.equal(r.status, 201);
+  assert.match(consultas[1].sql, /UPDATE clientes/);
+  assert.deepEqual(consultas[1].params, [2, 3, 'Calle 1', 8]);
+});
+
+test('una cuenta que ya tiene plan no recibe un segundo servicio', async () => {
+  respuestas = [[{ id: 8, plan_id: 1 }]];
+  const r = await request('/api/clientes', { rol: 'admin', method: 'POST', body: { usuario_id: 71, plan_id: 2, zona_id: 3 } });
+  assert.equal(r.status, 409);
+  assert.equal(consultas.length, 1);
+});
+
+test('quien no tiene plan no cuenta como cliente activo, ni en el resumen ni en los reportes', async () => {
+  respuestas = [[{ clientes_activos: 1 }], [{ total: 1 }], [{ total: 0 }], [{ total: 0 }], [{ total: 0 }], [], [], [], [], []];
+  await request('/api/dashboard', { rol: 'admin' });
+  assert.match(consultas[0].sql, /estado = 'activo' AND plan_id IS NOT NULL/);
+  await request('/api/reportes', { rol: 'admin' });
+  assert.match(consultas[1].sql, /estado = 'activo' AND plan_id IS NOT NULL/);
+});
+
+test('la lista de cuentas dice quién espera plan', async () => {
+  respuestas = [[{ id: 71, nombre: 'Ana', tiene_plan: false }]];
+  assert.equal((await request('/api/usuarios', { rol: 'admin' })).status, 200);
+  assert.match(consultas[0].sql, /plan_id IS NOT NULL AS tiene_plan/);
+});
+
+// ---------------------------------------------------------------------------
+// Revisión de seguridad (24 de diciembre de 2026)
+// ---------------------------------------------------------------------------
+const verbos = () => consultas.map(({ sql }) => sql.trim().split(/\s+/)[0].toUpperCase());
+const errorDeBase = (code, extra = {}) => Object.assign(new Error('detalle interno: tabla usuarios'), { code, ...extra });
+const ingresar = (contraseña = 'password-de-prueba') =>
+  request('/api/auth/login', { method: 'POST', body: { correo: usuarioPrueba.correo, contraseña } });
+
+test('cambiar la contraseña cierra las demás sesiones y deja abierta la actual', async () => {
+  respuestas = [[usuarioPrueba], [{ intentos_fallidos: 1 }], [], []];
+  const { token } = (await ingresar()).body;
+  sesiones.set(71, 'cliente');
+  claves.set(71, usuarioPrueba.contraseña);
+  respuestas = [[{ contraseña: usuarioPrueba.contraseña }], []];
+  const cambio = await request('/api/usuarios/yo/contrasena', {
+    token, method: 'PUT', body: { actual: 'password-de-prueba', nueva: 'contraseña-nueva' },
+  });
+  assert.equal(cambio.status, 200);
+  claves.set(71, consultas.at(-1).params[0]); // lo que quedó guardado en la cuenta
+  assert.equal((await request('/api/configuracion', { token })).status, 401);
+  respuestas = [[]];
+  assert.equal((await request('/api/configuracion', { token: cambio.body.token })).status, 200);
+});
+
+test('varios intentos a la vez no esquivan el límite: se cuentan en la base antes de comparar', async () => {
+  // El sexto intento llega cuando otras cinco peticiones simultáneas ya gastaron el cupo.
+  respuestas = [[usuarioPrueba], [{ intentos_fallidos: 6 }], [], []];
+  const r = await ingresar();
+  assert.equal(r.status, 403);
+  assert.match(consultas[1].sql, /intentos_fallidos = intentos_fallidos \+ 1/);
+  assert.match(consultas[2].sql, /bloqueado_hasta = NOW\(\) \+ INTERVAL '15 minutes'/);
+});
+
+test('una cuenta bloqueada no entra ni con la contraseña correcta', async () => {
+  respuestas = [[usuarioPrueba], [], []]; // no se pudo contar el intento: sigue bloqueada
+  const r = await ingresar();
+  assert.equal(r.status, 403);
+  assert.equal(r.body.message, 'Tu cuenta está bloqueada temporalmente. Intenta nuevamente más tarde.');
+  assert.equal(consultas[2].params[4], 'Cuenta bloqueada');
+});
+
+test('un correo larguísimo también queda en el registro de ingresos, recortado', async () => {
+  respuestas = [[], []];
+  const correo = `${'a'.repeat(300)}@example.invalid`;
+  assert.equal((await request('/api/auth/login', { method: 'POST', body: { correo, contraseña: 'x' } })).status, 401);
+  assert.equal(consultas[1].params[1].length, 100);
+});
+
+test('el enlace de recuperación no se guarda tal cual, sirve una vez y desbloquea la cuenta', async () => {
+  respuestas = [[usuarioPrueba], [], []];
+  await request('/api/auth/recover-password', { method: 'POST', body: { correo: usuarioPrueba.correo } });
+  await new Promise((resolve) => setImmediate(resolve));
+  const enlace = correos[0].html.match(/reset-password\/([\w.-]+)/)[1];
+  const guardado = consultas[2].params[1];
+  assert.notEqual(guardado, enlace);
+
+  consultas = [];
+  respuestas = [[], [{ usuario_id: 71 }], [], []];
+  const r = await request('/api/auth/reset-password', { method: 'POST', body: { token: enlace, contraseña: 'contraseña-nueva' } });
+  assert.equal(r.status, 200);
+  assert.deepEqual(verbos(), ['BEGIN', 'UPDATE', 'UPDATE', 'COMMIT']);
+  assert.equal(consultas[1].params[0], guardado);
+  assert.match(consultas[1].sql, /usado = FALSE/);
+  assert.match(consultas[1].sql, /fecha_expiracion > NOW\(\)/);
+  assert.equal(await bcrypt.compare('contraseña-nueva', consultas[2].params[0]), true);
+  assert.match(consultas[2].sql, /bloqueado_hasta = NULL/);
+});
+
+test('un enlace de recuperación ya usado no cambia nada', async () => {
+  respuestas = [[], [], []]; // BEGIN, ningún enlace disponible, ROLLBACK
+  const token = jwt.sign({ id: 71, proposito: 'password_reset' }, process.env.JWT_SECRET);
+  const r = await request('/api/auth/reset-password', { method: 'POST', body: { token, contraseña: 'contraseña-nueva' } });
+  assert.equal(r.status, 400);
+  assert.deepEqual(verbos(), ['BEGIN', 'UPDATE', 'ROLLBACK']);
+});
+
+test('si falla la ficha del cliente, el registro no deja una cuenta a medias', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  respuestas = [[], [], [{ id: 71, correo: 'nuevo@example.invalid' }], new Error('falla'), []];
+  const r = await request('/api/auth/register', { method: 'POST', body: { nombre: 'Prueba', correo: 'nuevo@example.invalid', contraseña: 'password-de-prueba' } });
+  assert.equal(r.status, 500);
+  assert.equal(consultas.at(-1).sql, 'ROLLBACK');
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(correos.length, 0);
+});
+
+test('dos registros a la vez con el mismo correo: el segundo recibe el aviso, no un error del servidor', async () => {
+  respuestas = [[], [], errorDeBase('23505', { constraint: 'usuarios_correo_key' }), []];
+  const r = await request('/api/auth/register', { method: 'POST', body: { nombre: 'Prueba', correo: 'nuevo@example.invalid', contraseña: 'password-de-prueba' } });
+  assert.deepEqual(r, { status: 400, body: { message: 'El correo ya está registrado' } });
+});
+
+for (const facil of ['12345678', '87654321', '11111111', 'qwertyuiop', 'Password1', 'contraseña123', 'cliente2026', 'spefiber']) {
+  test(`la contraseña "${facil}" se rechaza por fácil de adivinar`, async () => {
+    const r = await request('/api/auth/register', { method: 'POST', body: { nombre: 'Prueba', correo: 'nuevo@example.invalid', contraseña: facil } });
+    assert.equal(r.status, 400);
+    assert.match(r.body.campos.contraseña, /fácil de adivinar/);
+    assert.equal(consultas.length, 0);
+  });
+}
+
+for (const correo of ['a,b@example.invalid', '<a>@example.invalid', 'a;b@example.invalid', '"a"@example.invalid', 'a(b)@example.invalid']) {
+  test(`el correo ${correo} no sirve para una cuenta`, async () => {
+    const r = await request('/api/auth/register', { method: 'POST', body: { nombre: 'Prueba', correo, contraseña: 'password-de-prueba' } });
+    assert.equal(r.status, 400);
+    assert.ok(r.body.campos.correo);
+    assert.equal(consultas.length, 0);
+  });
+}
+
+const crudo = async (path, opciones) => {
+  const r = await fetch(baseURL + path, opciones);
+  return { status: r.status, tipo: r.headers.get('content-type'), cache: r.headers.get('cache-control'), texto: await r.text() };
+};
+
+test('un JSON dañado responde 400 en JSON y sin rutas internas', async () => {
+  const r = await crudo('/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{mal' });
+  assert.equal(r.status, 400);
+  assert.match(r.tipo, /application\/json/);
+  assert.doesNotMatch(r.texto, /node_modules|SyntaxError/);
+});
+
+test('un envío enorme se corta con 413 en JSON', async () => {
+  const r = await crudo('/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ correo: 'x'.repeat(200_000) }) });
+  assert.equal(r.status, 413);
+  assert.match(r.tipo, /application\/json/);
+});
+
+test('un sitio que no está permitido recibe 403 en JSON', async () => {
+  const r = await crudo('/api/planes/public', { headers: { Origin: 'https://otro-sitio.example' } });
+  assert.equal(r.status, 403);
+  assert.match(r.tipo, /application\/json/);
+});
+
+test('una dirección que no existe responde 404 en JSON', async () => {
+  const r = await crudo('/api/no-existe');
+  assert.equal(r.status, 404);
+  assert.match(r.tipo, /application\/json/);
+});
+
+test('las respuestas de la API no quedan guardadas en el navegador', async () => {
+  respuestas = [[]];
+  assert.equal((await crudo('/api/planes/public')).cache, 'no-store');
+});
+
+for (const [codigo, estado] of [['22P02', 400], ['22001', 400], ['22003', 400], ['22021', 400], ['23514', 400], ['23503', 409], ['23505', 409]]) {
+  test(`un dato que la base rechaza (${codigo}) responde ${estado}, no 500`, async (t) => {
+    t.mock.method(console, 'warn', () => {});
+    respuestas = [errorDeBase(codigo)];
+    const r = await request('/api/tickets/abc', { rol: 'admin' });
+    assert.equal(r.status, estado);
+    assert.doesNotMatch(r.body.message, /detalle interno/);
+  });
+}
+
+const ticketValido = { asunto: 'Sin conexión', descripcion: 'Desde anoche', categoria: 'Conexión', prioridad: 'Alta' };
+for (const [caso, cambio] of [
+  ['con un asunto de más de 200 letras', { asunto: 'x'.repeat(201) }],
+  ['con una descripción de más de 2000 letras', { descripcion: 'x'.repeat(2001) }],
+  ['con un tema de más de 100 letras', { categoria: 'x'.repeat(101) }],
+  ['con una urgencia inventada', { prioridad: 'Urgentísima' }],
+  ['con un asunto que no es texto', { asunto: { a: 1 } }],
+]) {
+  test(`un ticket ${caso} responde 400 sin escribir`, async () => {
+    const r = await request('/api/tickets', { rol: 'cliente', method: 'POST', body: { ...ticketValido, ...cambio } });
+    assert.equal(r.status, 400);
+    assert.equal(consultas.length, 0);
+  });
+}
+
+test('un ticket y su historial se guardan juntos', async () => {
+  respuestas = [[{ id: 8 }], [], [{ id: 9 }], [], []];
+  const r = await request('/api/tickets', { rol: 'cliente', method: 'POST', body: ticketValido });
+  assert.equal(r.status, 201);
+  assert.equal(r.body.ticketId, 9);
+  assert.deepEqual(verbos(), ['SELECT', 'BEGIN', 'INSERT', 'INSERT', 'COMMIT']);
+  assert.deepEqual(consultas[2].params, [8, 'Sin conexión', 'Desde anoche', 'Conexión', 'Alta']);
+});
+
+test('un mensaje de más de 2000 letras o que no es texto responde 400 sin escribir', async () => {
+  for (const mensaje of ['x'.repeat(2001), { a: 1 }]) {
+    const r = await request('/api/tickets/9/mensajes', { rol: 'cliente', method: 'POST', body: { mensaje } });
+    assert.equal(r.status, 400);
+  }
+  assert.equal(consultas.length, 0);
+});
+
+test('crear tickets y enviar mensajes tiene límite por cuenta', async () => {
+  for (const ruta of ['/api/tickets', '/api/tickets/9/mensajes']) {
+    sesiones.set(71, 'cliente');
+    const r = await fetch(baseURL + ruta, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tokenDe(71, 'cliente')}` }, body: '{}' });
+    assert.equal(r.status, 400);
+    assert.ok(r.headers.get('ratelimit-limit'), ruta);
+  }
+});
+
+for (const rol of ['cliente', 'tecnico']) {
+  test(`un ${rol} no ve la lista de zonas del panel, que trae cuántos clientes hay en cada una`, async () => {
+    assert.equal((await request('/api/zonas', { rol })).status, 403);
+    assert.equal((await request('/api/zonas/3', { rol })).status, 403);
+    assert.equal(consultas.length, 0);
+  });
+}
+
+const planValido = { nombre: 'Hogar', velocidad: '300 Mbps', precio: 80000, descripcion: '' };
+for (const [caso, cambio, campo] of [
+  ['sin nombre', { nombre: ' ' }, 'nombre'],
+  ['sin velocidad', { velocidad: undefined }, 'velocidad'],
+  ['con un precio que no es número', { precio: 'abc' }, 'precio'],
+  ['con precio cero', { precio: 0 }, 'precio'],
+  ['con un precio imposible', { precio: 1e12 }, 'precio'],
+]) {
+  test(`un plan ${caso} responde 400 por campo, sin escribir`, async () => {
+    for (const [method, ruta] of [['POST', '/api/planes'], ['PUT', '/api/planes/3']]) {
+      const r = await request(ruta, { rol: 'admin', method, body: { ...planValido, ...cambio } });
+      assert.equal(r.status, 400);
+      assert.ok(r.body.campos[campo]);
+    }
+    assert.equal(consultas.length, 0);
+  });
+}
+
+const fichaValida = { nombre: 'Ana Prueba', correo: 'ana@example.invalid', telefono: '', plan_id: 2, zona_id: 3, direccion: 'Calle 1', estado: 'activo' };
+for (const [method, ruta, body, filas] of [
+  ['PUT', '/api/planes/9', planValido, [[]]],
+  ['DELETE', '/api/planes/9', undefined, [[]]],
+  ['PUT', '/api/zonas/9', { nombre: 'San José' }, [[]]],
+  ['DELETE', '/api/zonas/9', undefined, [[{ total: 0 }], []]],
+  ['DELETE', '/api/clientes/9', undefined, [[]]],
+  ['PUT', '/api/clientes/9', fichaValida, [[], [], []]], // BEGIN, ninguna ficha, ROLLBACK
+]) {
+  test(`${method} ${ruta} de algo que ya no existe responde 404, no «guardado»`, async () => {
+    respuestas = filas;
+    assert.equal((await request(ruta, { rol: 'admin', method, body })).status, 404);
+  });
+}
+
+test('editar un cliente solo cambia la cuenta de ese cliente, no la que llegue en la petición', async () => {
+  respuestas = [[], [{ usuario_id: 71 }], [], []];
+  const r = await request('/api/clientes/8', { rol: 'admin', method: 'PUT', body: { ...fichaValida, usuario_id: 999 } });
+  assert.equal(r.status, 200);
+  assert.match(consultas[2].sql, /UPDATE usuarios/);
+  assert.equal(consultas[2].params[3], 71);
+});
+
+test('confirmar con contraseña el cambio de instalación tiene límite de intentos', async () => {
+  sesiones.set(71, 'admin');
+  const r = await fetch(`${baseURL}/api/clientes/8/fecha-instalacion`, { method: 'PUT', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tokenDe(71, 'admin')}` }, body: '{}' });
+  assert.equal(r.status, 400);
+  assert.ok(r.headers.get('ratelimit-limit'));
+});
+
+for (const [ruta, cuerpo] of [
+  ['/api/auth/register', { nombre: 'Prueba', contraseña: 'password-de-prueba' }],
+  ['/api/solicitudes', { tipo: 'contacto', nombre: 'Prueba', mensaje: 'Hola, buenas' }],
+]) {
+  test(`un correo larguísimo en ${ruta} se rechaza al instante, sin trabar el servidor`, async () => {
+    const inicio = performance.now();
+    const r = await request(ruta, { method: 'POST', body: { ...cuerpo, correo: `a@${'.'.repeat(90_000)}@` } });
+    assert.equal(r.status, 400);
+    assert.ok(performance.now() - inicio < 500, 'validar el correo no puede tardar');
+  });
+}

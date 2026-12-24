@@ -4,36 +4,13 @@ export const listarActivos = () => {
   return query('SELECT * FROM planes WHERE estado = TRUE ORDER BY precio ASC');
 };
 
+// Lo que ve cualquiera en el sitio: sin cuántos clientes tiene cada plan.
 export const listarPublicos = () => {
   return query(`
-      SELECT
-
-        p.id,
-        p.nombre,
-        p.velocidad,
-        p.precio,
-        p.descripcion,
-        p.estado,
-
-        COUNT(c.id) AS total_clientes
-
-      FROM planes p
-
-      LEFT JOIN clientes c
-      ON c.plan_id = p.id
-
-      WHERE p.estado = TRUE
-
-      GROUP BY
-
-        p.id,
-        p.nombre,
-        p.velocidad,
-        p.precio,
-        p.descripcion,
-        p.estado
-
-      ORDER BY total_clientes DESC, precio ASC
+      SELECT id, nombre, velocidad, precio, descripcion
+      FROM planes
+      WHERE estado = TRUE
+      ORDER BY precio ASC
       `);
 };
 
@@ -44,9 +21,9 @@ export const crear = (nombre, velocidad, precio, descripcion) => {
 
 export const actualizar = (nombre, velocidad, precio, descripcion, estado, id) => {
   return query(`UPDATE planes SET nombre = @param0, velocidad = @param1, precio = @param2,
-       descripcion = @param3, estado = @param4 WHERE id = @param5`, [nombre, velocidad, precio, descripcion, estado, id]);
+       descripcion = @param3, estado = @param4 WHERE id = @param5 RETURNING id`, [nombre, velocidad, precio, descripcion, estado, id]);
 };
 
 export const desactivar = id => {
-  return query(`UPDATE planes SET estado = FALSE WHERE id = @param0`, [id]);
+  return query(`UPDATE planes SET estado = FALSE WHERE id = @param0 RETURNING id`, [id]);
 };

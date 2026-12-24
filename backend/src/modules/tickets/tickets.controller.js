@@ -48,7 +48,7 @@ export const updateTicket = async (req, res) => {
     id
   } = req.params;
   try {
-    await actualizarTicket(id, req.user.id, req.body);
+    await actualizarTicket(id, req.user, req.body);
     res.json({
       ok: true,
       message: "Ticket actualizado correctamente"

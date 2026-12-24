@@ -1,12 +1,13 @@
 import { query } from '../../config/db.js';
 
 // Una sola consulta con todo el resumen del panel. Una factura cuenta como
-// vencida si está marcada así o si sigue pendiente después de su fecha.
+// vencida si está marcada así o si sigue pendiente después de su fecha. Quien
+// se registró en el sitio y aún no tiene plan no cuenta como cliente.
 export const resumen = () =>
   query(`
     SELECT
-      (SELECT COUNT(*) FROM clientes)                                        AS clientes,
-      (SELECT COUNT(*) FROM clientes WHERE estado = 'activo')                AS clientes_activos,
+      (SELECT COUNT(*) FROM clientes WHERE plan_id IS NOT NULL)              AS clientes,
+      (SELECT COUNT(*) FROM clientes WHERE estado = 'activo' AND plan_id IS NOT NULL) AS clientes_activos,
       (SELECT COUNT(*) FROM planes WHERE estado = TRUE)                      AS planes,
       (SELECT COUNT(*) FROM tickets)                                         AS tickets,
       (SELECT COUNT(*) FROM tickets WHERE estado NOT IN ('Resuelto', 'Cerrado')) AS tickets_abiertos,

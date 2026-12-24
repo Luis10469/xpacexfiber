@@ -11,18 +11,16 @@ const datosZona = (datos = {}) => {
   const estado = datos.estado === undefined ? true : datos.estado === true || datos.estado === 1 || datos.estado === '1';
   return { nombre, descripcion: descripcion || null, estado };
 };
+const exigirZona = ([zona]) => {
+  if (!zona) throw new AppError(404, { message: "Zona no encontrada" });
+  return zona;
+};
 export const getZonas = async () => {
   const rows = await repository.listar();
   return rows;
 };
 export const getZonaById = async id => {
-  const rows = await repository.buscarPorId(id);
-  if (rows.length === 0) {
-    throw new AppError(404, {
-      message: "Zona no encontrada"
-    });
-  }
-  return rows[0];
+  return exigirZona(await repository.buscarPorId(id));
 };
 export const createZona = async datos => {
   const { nombre, descripcion, estado } = datosZona(datos);
@@ -33,7 +31,7 @@ export const createZona = async datos => {
 };
 export const updateZona = async (id, datos) => {
   const { nombre, descripcion, estado } = datosZona(datos);
-  await repository.actualizar(nombre, descripcion, estado, id);
+  exigirZona(await repository.actualizar(nombre, descripcion, estado, id));
   return {
     message: "Zona actualizada correctamente"
   };
@@ -49,7 +47,7 @@ export const deleteZona = async id => {
       message: `Esta zona tiene ${total} ${Number(total) === 1 ? 'cliente' : 'clientes'}. Pausa la zona en vez de borrarla.`
     });
   }
-  await repository.eliminar(id);
+  exigirZona(await repository.eliminar(id));
   return {
     message: "Zona eliminada"
   };

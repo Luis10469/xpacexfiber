@@ -21,17 +21,25 @@ export const registrar = (usuario_id, correo, ip, navegador, estado) => {
       `, [usuario_id, correo, ip, navegador, estado]);
 };
 
-export const listar = () => {
+// Del más nuevo al más viejo. `antes` es el último id que ya se mostró.
+export const listar = ({ buscar, resultado, antes }) => {
+  const params = [];
+  const filtros = [];
+  if (buscar) {
+    filtros.push(`(correo ILIKE @param${params.length} OR ip ILIKE @param${params.length})`);
+    params.push(`%${buscar}%`);
+  }
+  if (resultado === 'exitosos') filtros.push("estado = 'Exitoso'");
+  if (resultado === 'fallidos') filtros.push("estado <> 'Exitoso'");
+  if (antes) {
+    filtros.push(`id < @param${params.length}`);
+    params.push(antes);
+  }
   return query(`
-      SELECT
-        id,
-        usuario_id,
-        correo,
-        ip,
-        navegador,
-        estado,
-        fecha
+      SELECT id, usuario_id, correo, ip, navegador, estado, fecha
       FROM login_logs
-      ORDER BY fecha DESC
-    `);
+      ${filtros.length ? `WHERE ${filtros.join(' AND ')}` : ''}
+      ORDER BY id DESC
+      LIMIT 50
+    `, params);
 };

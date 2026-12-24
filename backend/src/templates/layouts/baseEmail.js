@@ -1,163 +1,35 @@
-const baseEmail = ({ title, content }) => {
-  return `
-<!DOCTYPE html>
-<html lang="es">
+const LETRA = "font-family:-apple-system,'Segoe UI',Roboto,Arial,sans-serif;";
 
+/**
+ * Marco común de los correos. Va sin imágenes: así pesan poco, llegan rápido
+ * y se leen igual aunque el programa de correo las bloquee.
+ */
+const baseEmail = ({ titulo, contenido }) => `<!DOCTYPE html>
+<html lang="es">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
-<title>${title}</title>
-
-<style>
-
-*{
-    margin:0;
-    padding:0;
-    box-sizing:border-box;
-}
-
-body{
-    background:#edf2f7;
-    font-family:Arial,Helvetica,sans-serif;
-    padding:30px;
-}
-
-.wrapper{
-    max-width:700px;
-    margin:auto;
-    background:#ffffff;
-    border-radius:18px;
-    overflow:hidden;
-    box-shadow:0 10px 35px rgba(0,0,0,.15);
-}
-
-.header{
-
-    background:linear-gradient(135deg,#071b4d,#0b2e87,#0d47ff);
-    padding:45px;
-    text-align:center;
-
-}
-
-.header img{
-
-    width:220px;
-
-}
-
-.content{
-
-    padding:45px;
-
-}
-
-.footer{
-
-    background:#071b4d;
-    color:white;
-    text-align:center;
-    padding:35px;
-
-}
-
-.footer p{
-
-    color:#d8d8d8;
-    margin-top:10px;
-    font-size:14px;
-
-}
-
-.social{
-
-    margin-bottom:20px;
-
-}
-
-.social img{
-
-    width:42px;
-    margin:0 10px;
-
-}
-
-@media(max-width:700px){
-
-.content{
-
-padding:25px;
-
-}
-
-.header{
-
-padding:30px;
-
-}
-
-.header img{
-
-width:180px;
-
-}
-
-}
-
-</style>
-
+<title>${titulo}</title>
 </head>
-
-<body>
-
-<div class="wrapper">
-
-<div class="header">
-
-<img src="cid:logo" alt="Spacex Fiber">
-
-</div>
-
-<div class="content">
-
-${content}
-
-</div>
-
-<div class="footer">
-
-<div class="social">
-
-<img src="cid:facebook" alt="Facebook">
-
-<img src="cid:instagram" alt="Instagram">
-
-<img src="cid:whatsapp" alt="WhatsApp">
-
-</div>
-
-<p>
-
-© 2026 <b>Spacex Fiber</b>.<br>
-
-Todos los derechos reservados.
-
-</p>
-
-<p>
-
-Este es un correo automático, por favor no responder.
-
-</p>
-
-</div>
-
-</div>
-
+<body style="margin:0;padding:0;background:#f5f1e8;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f5f1e8;">
+<tr><td align="center" style="padding:32px 16px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;text-align:left;">
+<tr><td style="${LETRA}padding:0 4px 18px;font-size:17px;font-weight:700;letter-spacing:1px;color:#1f6b4f;">SPEFIBER</td></tr>
+<tr><td style="${LETRA}background:#ffffff;border:1px solid #e0d9c8;border-radius:12px;padding:30px 26px;font-size:16px;line-height:1.6;color:#1e2a24;">
+<h1 style="margin:0 0 16px;font-family:Georgia,'Times New Roman',serif;font-size:27px;line-height:1.25;font-weight:400;">${titulo}</h1>
+${contenido}
+</td></tr>
+<tr><td style="${LETRA}padding:18px 4px 0;font-size:13px;line-height:1.5;color:#4c5a52;">Este correo es automático; no hace falta responderlo.</td></tr>
+</table>
+</td></tr>
+</table>
 </body>
+</html>`;
 
-</html>
-`;
-};
+export const parrafo = (html) => `<p style="margin:0 0 16px;">${html}</p>`;
+
+export const boton = (link, texto) =>
+  `<p style="margin:24px 0;"><a href="${link}" style="display:inline-block;background:#1f6b4f;color:#ffffff;font-weight:600;text-decoration:none;padding:12px 24px;border-radius:999px;">${texto}</a></p>`;
 
 export default baseEmail;

@@ -2,18 +2,22 @@ import { AppError } from '../../errors/AppError.js';
 import * as repository from './noticias.repository.js';
 const TIPOS_VALIDOS = ["noticia", "mantenimiento", "aviso", "promocion"];
 const DESTINATARIOS_VALIDOS = ["todos", "especificos"];
-export const crearNoticia = async (emisorId, datos) => {
+const texto = (v) => (typeof v === "string" ? v.trim() : "");
+export const crearNoticia = async (emisorId, datos = {}) => {
+  const titulo = texto(datos.titulo);
+  const contenido = texto(datos.contenido);
   const {
-    titulo,
-    contenido,
     tipo = "noticia",
     destinatario_tipo = "todos",
     usuario_ids = []
   } = datos;
-  if (!titulo?.trim()) {
+  if (!titulo) {
     throw new AppError(400, "El título es obligatorio.");
   }
-  if (!contenido?.trim()) {
+  if (titulo.length > 200) {
+    throw new AppError(400, "El título es muy largo (máximo 200 letras).");
+  }
+  if (!contenido) {
     throw new AppError(400, "El contenido es obligatorio.");
   }
   if (!TIPOS_VALIDOS.includes(tipo)) {
@@ -35,23 +39,21 @@ export const crearNoticia = async (emisorId, datos) => {
       throw new AppError(400, `Los siguientes usuario_ids no existen: ${idsInvalidos.join(", ")}`);
     }
   }
-  const resultado = await repository.insertar(titulo, contenido, tipo, destinatario_tipo, emisorId);
-  const noticiaId = resultado[0]?.id;
-  if (!noticiaId) {
-    throw new AppError(500, "No se pudo crear la noticia.");
-  }
-  let destinatarios = 0;
-  if (destinatario_tipo === "todos") {
-    const insertados = await repository.notificarTodos(noticiaId, titulo, contenido);
-    destinatarios = insertados.length;
-  } else {
-    const insertados = await repository.notificarSeleccionados(noticiaId, titulo, contenido, idsEspecificos);
-    destinatarios = insertados.length;
-  }
-  return {
-    noticiaId,
-    destinatarios
-  };
+  // El aviso y su reparto se guardan juntos: nunca queda publicado sin llegarle a nadie.
+  return repository.enTransaccion(async (q) => {
+    const resultado = await repository.insertar(titulo, contenido, tipo, destinatario_tipo, emisorId, q);
+    const noticiaId = resultado[0]?.id;
+    if (!noticiaId) {
+      throw new AppError(500, "No se pudo crear la noticia.");
+    }
+    const insertados = destinatario_tipo === "todos"
+      ? await repository.notificarTodos(noticiaId, titulo, contenido, q)
+      : await repository.notificarSeleccionados(noticiaId, titulo, contenido, idsEspecificos, q);
+    return {
+      noticiaId,
+      destinatarios: insertados.length
+    };
+  });
 };
 export const obtenerNoticias = (filtros = {}) => repository.obtenerNoticias(filtros);
 export const obtenerMisNotificaciones = (usuarioId, opciones = {}) => repository.obtenerMisNotificaciones(usuarioId, opciones);

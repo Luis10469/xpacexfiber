@@ -1,30 +1,35 @@
 import * as repository from './tickets.repository.js';
 import { AppError } from '../../errors/AppError.js';
 export const obtenerTickets = (filtros = {}, usuario) => repository.obtenerTickets(filtros, usuario);
-export const crearTicket = async (usuarioId, datos) => {
-  const {
-    asunto,
-    descripcion,
-    categoria = null,
-    prioridad = "Media"
-  } = datos;
-  if (!asunto?.trim()) {
+const PRIORIDADES = ["Baja", "Media", "Alta"];
+const MAX_TEXTO = 2000;
+const texto = (valor) => (typeof valor === "string" ? valor.trim() : "");
+export const crearTicket = async (usuarioId, datos = {}) => {
+  const asunto = texto(datos.asunto);
+  const descripcion = texto(datos.descripcion);
+  const categoria = texto(datos.categoria);
+  const { prioridad = "Media" } = datos;
+  if (!asunto) {
     throw new AppError(400, "Escribe el asunto.");
   }
-  if (!descripcion?.trim()) {
+  if (!descripcion) {
     throw new AppError(400, "Cuéntanos qué pasa en la descripción.");
+  }
+  if (asunto.length > 200 || descripcion.length > MAX_TEXTO || categoria.length > 100) {
+    throw new AppError(400, `El asunto admite 200 letras y la descripción ${MAX_TEXTO}.`);
+  }
+  if (!PRIORIDADES.includes(prioridad)) {
+    throw new AppError(400, "La urgencia no es válida.");
   }
   const cliente = await repository.buscarClientePorUsuario(usuarioId);
   if (!cliente.length) {
     throw new AppError(403, "Tu cuenta todavía no tiene un servicio registrado.");
   }
-  const resultado = await repository.insertar(cliente, asunto, descripcion, categoria, prioridad);
-  const ticketId = resultado[0]?.id;
-  if (!ticketId) {
-    throw new Error("No se pudo crear el ticket.");
-  }
-  await repository.registrarCreacion(ticketId, usuarioId);
-  return ticketId;
+  return repository.enTransaccion(async (q) => {
+    const [ticket] = await repository.insertar(cliente[0].id, asunto, descripcion, categoria || null, prioridad, q);
+    await repository.registrarCreacion(ticket.id, usuarioId, q);
+    return ticket.id;
+  });
 };
 export const obtenerDashboard = async () => {
   const rows = await repository.consultarEstadisticas();
@@ -41,13 +46,22 @@ export const obtenerDashboard = async () => {
   };
 };
 export const obtenerTicketPorId = (id, usuario) => repository.obtenerTicketPorId(id, usuario);
-export const actualizarTicket = async (id, usuarioId, datos) => {
-  const ticket = await obtenerTicketPorId(id, {
-    rol: "admin"
-  });
+// Un técnico solo mueve el estado de lo suyo; cerrar, reabrir, priorizar y asignar es de administración.
+const revisarCambioDeTecnico = (ticket, datos) => {
+  const estado = datos.estado ?? ticket.estado;
+  if ("prioridad" in datos || "tecnico_id" in datos) {
+    throw new AppError(403, "La prioridad y el técnico los cambia administración.");
+  }
+  if (estado !== ticket.estado && [estado, ticket.estado].includes("Cerrado")) {
+    throw new AppError(403, "Cerrar o reabrir un ticket lo hace administración.");
+  }
+};
+export const actualizarTicket = async (id, usuario, datos = {}) => {
+  const ticket = await obtenerTicketPorId(id, usuario);
   if (!ticket) {
     throw new AppError(404, "Ticket no encontrado.");
   }
+  if (usuario.rol === "tecnico") revisarCambioDeTecnico(ticket, datos);
   const estado = datos.estado ?? ticket.estado;
   const prioridad = datos.prioridad ?? ticket.prioridad;
   // Sin la clave se conserva el técnico; '' o null lo quitan; si no, debe ser un id.
@@ -63,13 +77,12 @@ export const actualizarTicket = async (id, usuarioId, datos) => {
     }
   }
   const estadosValidos = ["Pendiente", "En proceso", "Respondido", "Resuelto", "Cerrado"];
-  const prioridadesValidas = ["Baja", "Media", "Alta"];
-  if (!estadosValidos.includes(estado) || !prioridadesValidas.includes(prioridad)) {
+  if (!estadosValidos.includes(estado) || !PRIORIDADES.includes(prioridad)) {
     throw new AppError(400, "El estado o la prioridad no son válidos.");
   }
   await repository.enTransaccion(async (q) => {
     await repository.actualizar(estado, prioridad, tecnicoId, id, q);
-    await repository.registrarActualizacion(id, usuarioId, estado, prioridad, q);
+    await repository.registrarActualizacion(id, usuario.id, estado, prioridad, q);
   });
   return true;
 };
@@ -80,8 +93,7 @@ export const eliminarTicket = async (id, usuarioId) => {
   if (!ticket) {
     throw new AppError(404, "Ticket no encontrado.");
   }
-  await repository.eliminarMensajes(id);
-  await repository.eliminarHistorial(id);
+  // La base borra con él sus mensajes y su historial (ON DELETE CASCADE).
   await repository.eliminar(id);
   return true;
 };
@@ -93,9 +105,12 @@ export const obtenerMensajes = async (ticketId, usuario) => {
   return await repository.listarMensajes(ticketId);
 };
 export const crearMensaje = async (ticketId, usuario, datos) => {
-  const mensaje = datos.mensaje?.trim();
+  const mensaje = texto(datos?.mensaje);
   if (!mensaje) {
     throw new AppError(400, "El mensaje no puede estar vacío.");
+  }
+  if (mensaje.length > MAX_TEXTO) {
+    throw new AppError(400, `El mensaje es muy largo (máximo ${MAX_TEXTO} letras).`);
   }
   const ticket = await obtenerTicketPorId(ticketId, usuario);
   if (!ticket) {
@@ -104,14 +119,16 @@ export const crearMensaje = async (ticketId, usuario, datos) => {
   if (usuario.rol === "cliente" && ticket.estado === "Cerrado") {
     throw new AppError(409, "Este ticket ya está cerrado. Si el problema sigue, abre uno nuevo.");
   }
-  const operaciones = [repository.insertarMensaje(ticketId, usuario, mensaje), repository.registrarMensaje(ticketId, usuario)];
-  if (usuario.rol === "cliente" && ticket.estado === "Respondido") {
-    operaciones.push(repository.actualizarTrasRespuesta(ticketId));
-  }
-  if (["admin", "tecnico"].includes(usuario.rol) && !["Resuelto", "Cerrado"].includes(ticket.estado)) {
-    operaciones.push(repository.reabrirTrasMensaje(ticketId));
-  }
-  await Promise.all(operaciones);
+  await repository.enTransaccion(async (q) => {
+    await repository.insertarMensaje(ticketId, usuario, mensaje, q);
+    await repository.registrarMensaje(ticketId, usuario, q);
+    if (usuario.rol === "cliente" && ticket.estado === "Respondido") {
+      await repository.actualizarTrasRespuesta(ticketId, q);
+    }
+    if (["admin", "tecnico"].includes(usuario.rol) && !["Resuelto", "Cerrado"].includes(ticket.estado)) {
+      await repository.reabrirTrasMensaje(ticketId, q);
+    }
+  });
   return true;
 };
 export const obtenerHistorial = async (ticketId, usuario) => {

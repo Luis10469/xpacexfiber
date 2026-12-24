@@ -1,4 +1,7 @@
-import { query } from '../../config/db.js';
+import { query, transaccion } from '../../config/db.js';
+
+// Ejecuta fn(q) en una transacción; insertar y notificar... aceptan `q`.
+export const enTransaccion = (fn) => transaccion(fn);
 
 export const obtenerNoticias = async (filtros = {}) => {
   const {
@@ -84,8 +87,8 @@ export const buscarDestinatarios = idsEspecificos => {
   return query(`SELECT id FROM usuarios WHERE id IN (${placeholders})`, params);
 };
 
-export const insertar = (titulo, contenido, tipo, destinatario_tipo, emisorId) => {
-  return query(`
+export const insertar = (titulo, contenido, tipo, destinatario_tipo, emisorId, q = query) => {
+  return q(`
     INSERT INTO noticias
     (
       titulo,
@@ -103,11 +106,11 @@ export const insertar = (titulo, contenido, tipo, destinatario_tipo, emisorId) =
       @param4
     )
     RETURNING id
-    `, [titulo.trim(), contenido.trim(), tipo, destinatario_tipo, emisorId]);
+    `, [titulo, contenido, tipo, destinatario_tipo, emisorId]);
 };
 
-export const notificarTodos = (noticiaId, titulo, contenido) => {
-  return query(`
+export const notificarTodos = (noticiaId, titulo, contenido, q = query) => {
+  return q(`
       INSERT INTO notificaciones
       (
         usuario_id,
@@ -123,13 +126,13 @@ export const notificarTodos = (noticiaId, titulo, contenido) => {
       FROM usuarios
       WHERE estado = TRUE
       RETURNING id
-      `, [noticiaId, titulo.trim(), contenido.trim()]);
+      `, [noticiaId, titulo, contenido]);
 };
 
-export const notificarSeleccionados = (noticiaId, titulo, contenido, idsEspecificos) => {
-  const params = [noticiaId, titulo.trim(), contenido.trim(), ...idsEspecificos];
+export const notificarSeleccionados = (noticiaId, titulo, contenido, idsEspecificos, q = query) => {
+  const params = [noticiaId, titulo, contenido, ...idsEspecificos];
   const placeholders = idsEspecificos.map((_, i) => `@param${i + 3}`).join(", ");
-  return query(`
+  return q(`
       INSERT INTO notificaciones
       (
         usuario_id,

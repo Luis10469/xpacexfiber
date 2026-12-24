@@ -1,11 +1,11 @@
 import * as repository from './clientes.repository.js';
 import bcrypt from "bcryptjs";
 import { AppError } from '../../errors/AppError.js';
+import { correoValido, esCorreoRepetido, telefonoValido } from '../../utils/cuentas.js';
 import { esFechaISO } from '../../utils/fechas.js';
 
 const ESTADOS = ['activo', 'suspendido', 'cancelado'];
-const CORREO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const TELEFONO = /^\+?[\d\s-]{7,20}$/;
+const CLIENTE_NO_EXISTE = { message: 'Ese cliente ya no existe.' };
 
 const texto = (v) => (typeof v === 'string' ? v.trim() : v == null ? '' : String(v).trim());
 
@@ -32,7 +32,6 @@ const rechazar = (campos) => {
   }
 };
 
-const esCorreoRepetido = (error) => error?.code === '23505' && /correo/i.test(`${error.constraint} ${error.detail}`);
 export const getClientes = async () => {
   const rows = await repository.listar();
   return rows;
@@ -62,28 +61,31 @@ export const createCliente = async (datos = {}) => {
   if (!usuario_id) campos.usuario_id = 'Elige la cuenta del cliente.';
   const servicio = datosServicio(datos, campos);
   rechazar(campos);
-  if ((await repository.existePorUsuario(usuario_id)).length) {
+  const [ficha] = await repository.existePorUsuario(usuario_id);
+  if (ficha?.plan_id) {
     throw new AppError(409, { message: 'Esa cuenta ya tiene un servicio registrado.' });
   }
-  const codigo = `WC-${Date.now()}`;
-  await repository.crear(usuario_id, servicio.plan_id, servicio.zona_id, codigo, servicio.direccion);
+  if (ficha) {
+    await repository.asignarServicio(servicio.plan_id, servicio.zona_id, servicio.direccion, ficha.id);
+  } else {
+    const codigo = `WC-${Date.now()}`;
+    await repository.crear(usuario_id, servicio.plan_id, servicio.zona_id, codigo, servicio.direccion);
+  }
   return {
     message: "Cliente creado correctamente"
   };
 };
 export const updateCliente = async (id, datos = {}) => {
   const campos = {};
-  const usuario_id = enteroOpcional(datos.usuario_id, 1, 2147483647);
   const nombre = texto(datos.nombre);
   const correo = texto(datos.correo).toLowerCase();
   const telefono = texto(datos.telefono);
   const estado = texto(datos.estado);
   const dia_facturacion = enteroOpcional(datos.dia_facturacion, 1, 31);
   const dias_vencimiento = enteroOpcional(datos.dias_vencimiento, 0, 90);
-  if (!usuario_id) campos.usuario_id = 'Falta la cuenta del cliente.';
   if (nombre.length < 2 || nombre.length > 100) campos.nombre = 'Escribe el nombre (2 a 100 caracteres).';
-  if (!CORREO.test(correo)) campos.correo = 'Escribe un correo válido.';
-  if (telefono && !TELEFONO.test(telefono)) campos.telefono = 'Escribe un teléfono válido.';
+  if (!correoValido(correo)) campos.correo = 'Escribe un correo válido.';
+  if (telefono && !telefonoValido(telefono)) campos.telefono = 'Escribe un teléfono válido.';
   if (!ESTADOS.includes(estado)) campos.estado = 'Elige un estado: activo, suspendido o cancelado.';
   if (Number.isNaN(dia_facturacion)) campos.dia_facturacion = 'El día de facturación va de 1 a 31.';
   if (Number.isNaN(dias_vencimiento)) campos.dias_vencimiento = 'Los días para pagar van de 0 a 90.';
@@ -93,10 +95,12 @@ export const updateCliente = async (id, datos = {}) => {
   try {
     // Los datos de la persona y los del servicio se guardan juntos o no se guardan.
     await repository.enTransaccion(async (q) => {
-      await repository.actualizarDatosUsuario(nombre, correo, telefono || null, usuario_id, q);
-      await repository.actualizarServicio(
+      const [ficha] = await repository.actualizarServicio(
         servicio.plan_id, servicio.zona_id, servicio.direccion, estado, dia_facturacion, dias_vencimiento, id, q
       );
+      if (!ficha) throw new AppError(404, CLIENTE_NO_EXISTE);
+      // La cuenta es la de esta ficha, no la que diga la petición.
+      await repository.actualizarDatosUsuario(nombre, correo, telefono || null, ficha.usuario_id, q);
     });
   } catch (error) {
     if (esCorreoRepetido(error)) {
@@ -112,7 +116,8 @@ export const updateCliente = async (id, datos = {}) => {
   };
 };
 export const deleteCliente = async id => {
-  await repository.suspender(id);
+  const [ficha] = await repository.suspender(id);
+  if (!ficha) throw new AppError(404, CLIENTE_NO_EXISTE);
   return {
     message: "Cliente suspendido correctamente"
   };

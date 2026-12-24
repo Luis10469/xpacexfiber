@@ -32,3 +32,24 @@ export const convertirCliente = async (req, res) => {
     return responderError(res, error, "Error al convertir el usuario");
   }
 };
+export const getMiCuenta = async (req, res) => {
+  try {
+    return res.status(200).json(await service.getMiCuenta(req.user));
+  } catch (error) {
+    return responderError(res, error, "No se pudieron cargar tus datos");
+  }
+};
+export const updateMiCuenta = async (req, res) => {
+  try {
+    return res.status(200).json(await service.updateMiCuenta(req.user, req.body));
+  } catch (error) {
+    return responderError(res, error, "No se pudieron guardar tus datos");
+  }
+};
+export const updateMiContrasena = async (req, res) => {
+  try {
+    return res.status(200).json(await service.updateMiContrasena(req.user, req.body));
+  } catch (error) {
+    return responderError(res, error, "No se pudo cambiar la contraseña");
+  }
+};

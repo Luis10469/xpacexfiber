@@ -1,11 +1,9 @@
 import * as repository from './solicitudes.repository.js';
 import { AppError } from '../../errors/AppError.js';
+import { correoValido, telefonoValido } from '../../utils/cuentas.js';
 
 export const ESTADOS = ['nueva', 'contactada', 'instalada', 'descartada'];
 const TIPOS = ['instalacion', 'contacto'];
-
-const RE_TELEFONO = /^\+?[\d\s-]{7,20}$/;
-const RE_CORREO = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 const limpio = (valor) => (typeof valor === 'string' ? valor.trim() : '');
 const entero = (valor) => {
@@ -38,8 +36,8 @@ export const crearSolicitud = async (datos = {}) => {
 
   const campos = {};
   if (nombre.length < 2 || nombre.length > 120) campos.nombre = 'Escribe tu nombre.';
-  if (telefono && !RE_TELEFONO.test(telefono)) campos.telefono = 'Escribe un teléfono válido.';
-  if (correo && (correo.length > 120 || !RE_CORREO.test(correo))) campos.correo = 'Escribe un correo válido.';
+  if (telefono && !telefonoValido(telefono)) campos.telefono = 'Escribe un teléfono válido.';
+  if (correo && !correoValido(correo, 120)) campos.correo = 'Escribe un correo válido.';
   if (mensaje.length > 1000) campos.mensaje = 'El mensaje es muy largo (máximo 1000 caracteres).';
   if (datos.plan_id != null && datos.plan_id !== '' && !planId) campos.plan_id = 'Elige un plan de la lista.';
 

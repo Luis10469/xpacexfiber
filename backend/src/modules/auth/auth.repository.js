@@ -1,25 +1,32 @@
-import { query } from '../../config/db.js';
+import { query, transaccion } from '../../config/db.js';
+
+// Ejecuta fn(q) en una transacción; las funciones con parámetro `q` la usan.
+export const enTransaccion = (fn) => transaccion(fn);
 
 export const buscarUsuarioActivo = correo => {
   return query("SELECT * FROM usuarios WHERE correo = @param0 AND estado = TRUE", [correo]);
 };
 
-export const bloquearUsuario = (bloqueo, user) => {
+// Suma el intento ANTES de comparar la contraseña: así varias peticiones a la
+// vez no esquivan el límite. Sin fila, la cuenta sigue bloqueada.
+export const contarIntento = user => {
+  return query(`
+  UPDATE usuarios
+  SET intentos_fallidos = intentos_fallidos + 1
+  WHERE id = @param0
+    AND (bloqueado_hasta IS NULL OR bloqueado_hasta <= NOW())
+  RETURNING intentos_fallidos
+  `, [user.id]);
+};
+
+export const bloquearUsuario = user => {
   return query(`
   UPDATE usuarios
   SET
     intentos_fallidos = 0,
-    bloqueado_hasta = @param0
-  WHERE id = @param1
-  `, [bloqueo, user.id]);
-};
-
-export const actualizarIntentos = (intentos, user) => {
-  return query(`
-        UPDATE usuarios
-        SET intentos_fallidos = @param0
-        WHERE id = @param1
-        `, [intentos, user.id]);
+    bloqueado_hasta = NOW() + INTERVAL '15 minutes'
+  WHERE id = @param0
+  `, [user.id]);
 };
 
 export const reiniciarIntentos = user => {
@@ -36,21 +43,14 @@ export const buscarCorreo = correo => {
   return query('SELECT id FROM usuarios WHERE correo = @param0', [correo]);
 };
 
-export const insertarUsuario = (nombre, correo, hash, telefono) => {
-  return query(`INSERT INTO usuarios (nombre, correo, contraseña, telefono, rol)
-       VALUES (@param0, @param1, @param2, @param3, 'cliente')`, [nombre, correo, hash, telefono]);
+export const insertarUsuario = (nombre, correo, hash, telefono, q = query) => {
+  return q(`INSERT INTO usuarios (nombre, correo, contraseña, telefono, rol)
+       VALUES (@param0, @param1, @param2, @param3, 'cliente')
+       RETURNING id, nombre, correo, rol`, [nombre, correo, hash, telefono]);
 };
 
-export const buscarUsuarioRegistrado = correo => {
-  return query(`
-  SELECT id, nombre, correo, rol
-  FROM usuarios
-  WHERE correo = @param0
-  `, [correo]);
-};
-
-export const crearClienteInicial = (usuarioCreado, codigoContrato) => {
-  return query(`
+export const crearClienteInicial = (usuarioCreado, codigoContrato, q = query) => {
+  return q(`
   INSERT INTO clientes
   (
     usuario_id,
@@ -102,27 +102,25 @@ export const guardarToken = (usuario, token, fechaExpiracion) => {
       `, [usuario.id, token, fechaExpiracion]);
 };
 
-export const buscarTokenDisponible = token => {
-  return query(`
-      SELECT *
-      FROM password_resets
-      WHERE token = @param0
-        AND usado = FALSE
-      `, [token]);
-};
-
-export const actualizarPassword = (hash, reset) => {
-  return query(`
-      UPDATE usuarios
-      SET contraseña = @param0
-      WHERE id = @param1
-      `, [hash, reset.usuario_id]);
-};
-
-export const marcarTokenUsado = reset => {
-  return query(`
+// Gasta el enlace y dice de quién es; sin fila, no existe, venció o ya se usó.
+export const usarEnlace = (huella, q = query) => {
+  return q(`
       UPDATE password_resets
       SET usado = TRUE
-      WHERE id = @param0
-      `, [reset.id]);
+      WHERE token = @param0
+        AND usado = FALSE
+        AND fecha_expiracion > NOW()
+      RETURNING usuario_id
+      `, [huella]);
+};
+
+export const actualizarPassword = (hash, usuarioId, q = query) => {
+  return q(`
+      UPDATE usuarios
+      SET
+        contraseña = @param0,
+        intentos_fallidos = 0,
+        bloqueado_hasta = NULL
+      WHERE id = @param1
+      `, [hash, usuarioId]);
 };

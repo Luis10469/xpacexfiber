@@ -2,7 +2,7 @@ import { query } from '../../config/db.js';
 
 export const obtenerClientesActivos = async (zonaId, planId) => {
   const params = [];
-  let sql = `SELECT COUNT(*) AS total FROM clientes WHERE estado = 'activo'`;
+  let sql = `SELECT COUNT(*) AS total FROM clientes WHERE estado = 'activo' AND plan_id IS NOT NULL`;
   if (zonaId) {
     sql += ` AND zona_id = @param${params.length}`;
     params.push(zonaId);

@@ -3,6 +3,8 @@ import cors from 'cors';
 import helmet from 'helmet';
 import dotenv from 'dotenv';
 import apiRoutes from './routes/index.js';
+import { AppError } from './errors/AppError.js';
+import { responderError } from './errors/responderError.js';
 
 dotenv.config();
 
@@ -36,20 +38,40 @@ app.use(cors({
     if (!origin || allowedOrigins.includes(origin)) {
       callback(null, true);
     } else {
-      callback(new Error('No permitido por CORS'));
+      callback(new AppError(403, 'Este sitio no tiene permiso para usar la API.'));
     }
   },
   credentials: true,
 }));
 
-app.use(express.json({ limit: '1mb' }));
-app.use(express.urlencoded({ extended: true }));
+// La API solo recibe JSON y ningún formulario pasa de unos pocos KB.
+app.use(express.json({ limit: '100kb' }));
 
+// Las respuestas traen datos personales: el navegador no debe guardarlas.
+app.use('/api', (req, res, next) => {
+  res.set('Cache-Control', 'no-store');
+  next();
+});
 app.use('/api', apiRoutes);
 
 // Ruta raíz
 app.get('/', (req, res) => {
   res.json({ message: 'API Spacex-fiber funcionando ✅' });
+});
+
+// Lo que no llegó a ninguna ruta responde en JSON, no con la página de Express.
+app.use((req, res) => {
+  res.status(404).json({ ok: false, message: 'Esa dirección no existe.' });
+});
+app.use((error, req, res, next) => {
+  if (res.headersSent) return next(error);
+  if (error.type === 'entity.too.large') {
+    return responderError(res, new AppError(413, 'Lo que enviaste es demasiado grande.'));
+  }
+  if (error.status >= 400 && error.status < 500 && !(error instanceof AppError)) {
+    return responderError(res, new AppError(error.status, 'No se pudo leer lo que enviaste.'));
+  }
+  return responderError(res, error);
 });
 
 export default app;
