@@ -1,4 +1,4 @@
-import { obtenerTickets, obtenerDashboard, obtenerTicketPorId, crearTicket, actualizarTicket, eliminarTicket, obtenerMensajes, crearMensaje, obtenerHistorial, obtenerTecnicos } from "./tickets.service.js";
+import { obtenerTickets, obtenerDashboard, obtenerTicketPorId, crearTicket, actualizarTicket, eliminarTicket, obtenerMensajes, crearMensaje, elegirCanal, obtenerHistorial, obtenerTecnicos } from "./tickets.service.js";
 import { responderError } from '../../errors/responderError.js';
 export const getTickets = async (req, res) => {
   try {
@@ -127,6 +127,17 @@ export const enviarMensaje = async (req, res) => {
     res.status(201).json({
       ok: true,
       message: "Mensaje enviado correctamente"
+    });
+  } catch (error) {
+    return responderError(res, error);
+  }
+};
+export const cambiarCanal = async (req, res) => {
+  try {
+    await elegirCanal(req.params.id, req.user, req.body);
+    res.json({
+      ok: true,
+      message: "Listo, quedó guardado"
     });
   } catch (error) {
     return responderError(res, error);

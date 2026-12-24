@@ -3,6 +3,10 @@ import { query, transaccion } from '../../config/db.js';
 // Ejecuta fn(q) en una transacción; las funciones con parámetro `q` la usan.
 export const enTransaccion = (fn) => transaccion(fn);
 
+// Lo que va por WhatsApp se responde allá y aquí no queda mensaje: deja de
+// estar "por responder" cuando el equipo lo pone en proceso.
+const ATENDIDO_POR_WHATSAPP = `(t.canal = 'whatsapp' AND t.estado = 'En proceso')`;
+
 export const obtenerTickets = async (filtros = {}, usuario) => {
   const {
     estado,
@@ -31,6 +35,7 @@ export const obtenerTickets = async (filtros = {}, usuario) => {
       t.descripcion,
       t.prioridad,
       t.estado,
+      t.canal,
       t.tecnico_id,
       t.fecha_creacion,
       t.fecha_actualizacion,
@@ -40,6 +45,7 @@ export const obtenerTickets = async (filtros = {}, usuario) => {
       CASE
         WHEN (um.ultimo_rol = 'cliente' OR um.ultimo_rol IS NULL)
           AND t.estado NOT IN ('Resuelto', 'Cerrado')
+          AND NOT ${ATENDIDO_POR_WHATSAPP}
         THEN TRUE
         ELSE FALSE
       END AS requiere_respuesta_admin,
@@ -122,6 +128,7 @@ export const obtenerTicketPorId = async (id, usuario) => {
         t.categoria,
         t.prioridad,
         t.estado,
+        t.canal,
         t.tecnico_id,
         t.fecha_creacion,
         t.fecha_actualizacion,
@@ -297,6 +304,7 @@ export const consultarEstadisticas = () => {
         CASE
           WHEN t.estado NOT IN ('Resuelto', 'Cerrado')
             AND (um.ultimo_rol = 'cliente' OR um.ultimo_rol IS NULL)
+            AND NOT ${ATENDIDO_POR_WHATSAPP}
           THEN 1
           ELSE 0
         END
@@ -431,6 +439,23 @@ export const reabrirTrasMensaje = (ticketId, q = query) => {
             fecha_actualizacion = NOW()
           WHERE id = @param0
         `, [ticketId]);
+};
+
+export const cambiarCanal = (ticketId, canal, q = query) => {
+  return q(`
+      UPDATE tickets
+      SET
+        canal = @param0,
+        fecha_actualizacion = NOW()
+      WHERE id = @param1
+    `, [canal, ticketId]);
+};
+
+export const registrarAccion = (ticketId, usuarioId, accion, q = query) => {
+  return q(`
+      INSERT INTO ticket_historial (ticket_id, usuario_id, accion, fecha)
+      VALUES (@param0, @param1, @param2, NOW())
+    `, [ticketId, usuarioId, accion]);
 };
 
 export const listarHistorial = ticketId => {

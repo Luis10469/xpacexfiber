@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
-import { ArrowLeft, History, MapPin, Phone, Search, Send, Wifi } from 'lucide-react';
+import { ArrowLeft, History, MapPin, MessageCircle, Phone, Search, Send, Wifi } from 'lucide-react';
 import Boton from '../../../shared/components/UI/Boton.jsx';
 import ErrorCarga from '../../../shared/components/UI/ErrorCarga.jsx';
 import { fechaConHora } from '../../../shared/utils/formato.js';
+import { enlaceWhatsapp, numeroWhatsapp } from '../../../shared/utils/whatsapp.js';
 import EstadoTicket, { estaAbierto } from './EstadoTicket.jsx';
 import { GestionAdmin, GestionTecnico } from './GestionTicket.jsx';
 import { normalizar } from '../../../shared/utils/texto.js';
+import { mensajeCliente, saludoEquipo } from '../utils/mensajesWhatsapp.js';
 
 /** Burbuja de un mensaje. Los propios van a la derecha. */
 const Mensaje = ({ propio, autor, texto, fecha }) => (
@@ -19,28 +21,53 @@ const Mensaje = ({ propio, autor, texto, fecha }) => (
   </div>
 );
 
-/** Cómo ubicar al cliente: teléfono, dirección y plan. Solo la ve el equipo. */
-const DatosCliente = ({ ticket }) => (
-  <ul className="flex flex-wrap gap-x-5 gap-y-1.5 text-sm">
-    {ticket.telefono && (
-      <li>
-        <a href={`tel:${ticket.telefono.replace(/\s/g, '')}`} className="inline-flex items-center gap-1.5 font-semibold text-acento hover:text-acento-fuerte">
-          <Phone size={15} className="shrink-0" /> {ticket.telefono}
-        </a>
-      </li>
-    )}
-    {(ticket.zona || ticket.direccion) && (
-      <li className="flex items-start gap-1.5">
-        <MapPin size={15} className="shrink-0 mt-0.5 text-tenue" /> {[ticket.zona, ticket.direccion].filter(Boolean).join(' · ')}
-      </li>
-    )}
-    {ticket.plan && (
-      <li className="inline-flex items-center gap-1.5">
-        <Wifi size={15} className="shrink-0 text-tenue" /> Plan {ticket.plan}
-      </li>
-    )}
-  </ul>
-);
+const enlaceContacto = 'inline-flex items-center gap-1.5 font-semibold text-acento hover:text-acento-fuerte';
+
+/** Cómo ubicar al cliente: teléfono, WhatsApp, dirección y plan. Solo la ve el equipo. */
+const DatosCliente = ({ ticket }) => {
+  const celular = numeroWhatsapp(ticket.telefono);
+  return (
+    <ul className="flex flex-wrap gap-x-5 gap-y-1.5 text-sm">
+      {ticket.telefono && (
+        <li>
+          <a href={`tel:${ticket.telefono.replace(/\s/g, '')}`} className={enlaceContacto}>
+            <Phone size={15} className="shrink-0" /> {ticket.telefono}
+          </a>
+        </li>
+      )}
+      {celular && (
+        <li>
+          <a href={enlaceWhatsapp(celular, saludoEquipo(ticket))} target="_blank" rel="noopener noreferrer" className={enlaceContacto}>
+            <MessageCircle size={15} className="shrink-0" /> Escribir por WhatsApp
+          </a>
+        </li>
+      )}
+      {(ticket.zona || ticket.direccion) && (
+        <li className="flex items-start gap-1.5">
+          <MapPin size={15} className="shrink-0 mt-0.5 text-tenue" /> {[ticket.zona, ticket.direccion].filter(Boolean).join(' · ')}
+        </li>
+      )}
+      {ticket.plan && (
+        <li className="inline-flex items-center gap-1.5">
+          <Wifi size={15} className="shrink-0 text-tenue" /> Plan {ticket.plan}
+        </li>
+      )}
+    </ul>
+  );
+};
+
+/** Le dice al equipo que el cliente espera la respuesta por WhatsApp y cómo sacarlo de "Por responder". */
+const PidioWhatsapp = ({ ticket, rol }) => {
+  let siguiente = rol === 'tecnico' ? ' Cuando le escribas, toca Empezar.' : ' Cuando le escribas, pon el ticket En proceso.';
+  if (ticket.estado === 'En proceso') siguiente = '';
+  else if (!numeroWhatsapp(ticket.telefono)) siguiente = ' No tiene un celular guardado: espera su mensaje o respóndele aquí.';
+  return (
+    <p className="flex items-start gap-2 text-sm bg-info-suave text-info rounded-lg px-3 py-2">
+      <MessageCircle size={16} className="shrink-0 mt-0.5" />
+      <span><span className="font-semibold">Pidió seguir por WhatsApp.</span>{siguiente}</span>
+    </p>
+  );
+};
 
 const VACIO = {
   admin: 'Todavía no hay tickets.',
@@ -48,9 +75,12 @@ const VACIO = {
   cliente: 'No has pedido ayuda todavía.',
 };
 
-/** Lista de tickets y conversación, para los tres roles. `datos` viene de useTickets. */
-const SoporteVista = ({ rol, usuarioId, datos }) => {
-  const { tickets, ticket, mensajes, historial, tecnicos, errorCarga, cargar, abrir, cerrar, editar, responder } = datos;
+/**
+ * Lista de tickets y conversación, para los tres roles. `datos` viene de useTickets.
+ * Al cliente se le ofrece pasar a `whatsapp`, el número de la empresa, si lo hay.
+ */
+const SoporteVista = ({ rol, usuarioId, nombre, whatsapp, datos }) => {
+  const { tickets, ticket, mensajes, historial, tecnicos, errorCarga, cargar, abrir, cerrar, editar, responder, elegirCanal } = datos;
   const esEquipo = rol !== 'cliente';
   const [pestana, setPestana] = useState('abiertos');
   const [busqueda, setBusqueda] = useState('');
@@ -111,6 +141,10 @@ const SoporteVista = ({ rol, usuarioId, datos }) => {
   };
 
   const cerradoParaCliente = !esEquipo && ticket?.estado === 'Cerrado';
+  const porWhatsapp = ticket?.canal === 'whatsapp';
+  const enlaceEmpresa =
+    !esEquipo && ticket && !cerradoParaCliente && whatsapp ? enlaceWhatsapp(whatsapp, mensajeCliente(ticket, nombre)) : null;
+  const seguirPor = (canal) => elegirCanal(ticket.id, canal).catch((error) => toast.error(error.message));
 
   return (
     <div className="lg:grid lg:grid-cols-[minmax(0,380px)_minmax(0,1fr)] lg:gap-4 lg:h-[calc(100vh-13rem)] lg:min-h-[540px]">
@@ -167,6 +201,9 @@ const SoporteVista = ({ rol, usuarioId, datos }) => {
                     <p className="font-semibold text-sm leading-snug line-clamp-2">
                       {necesitaAtencion(t) && <span className="inline-block w-2 h-2 rounded-full bg-acento mr-1.5 align-middle" aria-label="Necesita atención" />}
                       {t.asunto}
+                      {esEquipo && t.canal === 'whatsapp' && (
+                        <MessageCircle size={14} role="img" aria-label="Pidió seguir por WhatsApp" className="inline align-middle ml-1.5 text-suave" />
+                      )}
                     </p>
                     <EstadoTicket estado={t.estado} />
                   </div>
@@ -208,13 +245,23 @@ const SoporteVista = ({ rol, usuarioId, datos }) => {
                 <EstadoTicket estado={ticket.estado} />
               </div>
               {esEquipo && <DatosCliente ticket={ticket} />}
+              {esEquipo && porWhatsapp && estaAbierto(ticket) && <PidioWhatsapp ticket={ticket} rol={rol} />}
               {rol === 'admin' && <GestionAdmin ticket={ticket} tecnicos={tecnicos} editar={editar} />}
               {rol === 'tecnico' && <GestionTecnico ticket={ticket} editar={editar} />}
-              {historial.length > 0 && (
+              {(historial.length > 0 || enlaceEmpresa) && (
                 <div>
-                  <button type="button" onClick={() => setVerHistorial((v) => !v)} className="inline-flex items-center gap-1.5 text-xs text-suave hover:text-texto">
-                    <History size={14} /> {verHistorial ? 'Ocultar historial' : `Ver historial (${historial.length})`}
-                  </button>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    {historial.length > 0 && (
+                      <button type="button" onClick={() => setVerHistorial((v) => !v)} className="inline-flex items-center gap-1.5 text-xs text-suave hover:text-texto">
+                        <History size={14} /> {verHistorial ? 'Ocultar historial' : `Ver historial (${historial.length})`}
+                      </button>
+                    )}
+                    {enlaceEmpresa && !porWhatsapp && (
+                      <Boton variante="secundario" tamano="sm" href={enlaceEmpresa} onClick={() => seguirPor('whatsapp')}>
+                        <MessageCircle size={16} /> Pasar a WhatsApp
+                      </Boton>
+                    )}
+                  </div>
                   {verHistorial && (
                     <ol className="mt-2 space-y-1.5 text-xs text-suave max-h-40 overflow-y-auto">
                       {historial.map((h) => (
@@ -242,11 +289,23 @@ const SoporteVista = ({ rol, usuarioId, datos }) => {
               <div ref={fin} />
             </div>
 
-            {cerradoParaCliente ? (
+            {cerradoParaCliente && (
               <p className="px-5 py-4 border-t border-linea text-sm text-suave">
                 Este ticket está cerrado. Si el problema sigue, pide ayuda de nuevo.
               </p>
-            ) : (
+            )}
+            {enlaceEmpresa && porWhatsapp && (
+              <div className="border-t border-linea px-4 sm:px-5 py-4">
+                <p className="text-sm text-suave">Este ticket sigue por WhatsApp. Si prefieres, puedes volver a escribirnos aquí.</p>
+                <div className="flex flex-wrap gap-2 mt-3">
+                  <Boton tamano="sm" href={enlaceEmpresa}>
+                    <MessageCircle size={16} /> Abrir WhatsApp
+                  </Boton>
+                  <Boton tamano="sm" variante="secundario" onClick={() => seguirPor('app')}>Seguir por aquí</Boton>
+                </div>
+              </div>
+            )}
+            {!cerradoParaCliente && !(enlaceEmpresa && porWhatsapp) && (
               <form onSubmit={enviar} className="border-t border-linea p-3 flex items-end gap-2">
                 <label className="flex-1">
                   <span className="sr-only">Escribe tu respuesta</span>

@@ -9,6 +9,8 @@ import { escalaLimpia } from '../src/features/reportes/utils/escala.js';
 import { normalizar, plural } from '../src/shared/utils/texto.js';
 import { fecha, fechaConHora, pesosCortos } from '../src/shared/utils/formato.js';
 import { estadoServicio } from '../src/features/clientes/utils/estadoServicio.js';
+import { numeroWhatsapp } from '../src/shared/utils/whatsapp.js';
+import { mensajeCliente, saludoEquipo } from '../src/features/tickets/utils/mensajesWhatsapp.js';
 
 test('cada rol entra a su propio panel', () => {
   assert.equal(panelDe('admin'), '/admin');
@@ -121,4 +123,33 @@ test('las fechas se escriben cortas, igual en todos los navegadores', () => {
   const esteAno = new Date().getFullYear();
   assert.match(fechaConHora(`${esteAno}-12-21T15:40:00`), /^21 dic, 3:40/);
   assert.match(fechaConHora('2020-03-05T15:40:00'), /^5 mar 2020, 3:40/, 'de otro año lleva el año');
+});
+
+test('un celular sirve para WhatsApp aunque esté escrito de varias formas; un fijo no', () => {
+  for (const escrito of ['300 555 0114', '3005550114', '+57 300 555 0114', '573005550114', '(300) 555-0114']) {
+    assert.equal(numeroWhatsapp(escrito), '573005550114', escrito);
+  }
+  assert.equal(numeroWhatsapp('+58 412 123 4567'), '584121234567');
+  for (const escrito of ['604 833 0000', '833 0000', '+57 604 833 0000', '', null, undefined]) {
+    assert.equal(numeroWhatsapp(escrito), null, String(escrito));
+  }
+});
+
+test('el mensaje del cliente lleva el ticket completo y recorta lo muy largo', () => {
+  const ticket = { id: 50, asunto: 'Se cae de noche', categoria: 'Conexión', prioridad: 'Alta', descripcion: 'x'.repeat(900) };
+  const texto = mensajeCliente(ticket, 'Ana');
+  for (const parte of ['soy Ana', 'ticket #50', 'Asunto: Se cae de noche', 'Tema: Conexión', 'Urgencia: Sin servicio']) assert.ok(texto.includes(parte), parte);
+  assert.ok(texto.length < 900 && texto.endsWith('…'));
+});
+
+test('un ticket viejo sin tema ni detalles no escribe «null»', () => {
+  const texto = mensajeCliente({ id: 7, asunto: 'Sin señal', categoria: null, prioridad: 'Media', descripcion: null }, '');
+  assert.ok(!/null|undefined/.test(texto), texto);
+});
+
+test('el saludo del equipo dice de qué ticket se trata', () => {
+  assert.equal(
+    saludoEquipo({ id: 50, asunto: 'Se cae de noche', cliente: 'Ana Prueba' }),
+    'Hola, Ana Prueba. Te escribimos de SPEFIBER por tu ticket #50, «Se cae de noche».'
+  );
 });

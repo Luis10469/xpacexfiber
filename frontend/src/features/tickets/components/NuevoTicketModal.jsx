@@ -7,9 +7,10 @@ const vacio = { asunto: '', categoria: 'Conexión', prioridad: 'Media', descripc
 
 /**
  * El cliente cuenta su problema; queda como el primer mensaje del ticket.
- * `inicial` llega cuando viene de otra pantalla con parte ya escrita.
+ * `inicial` llega cuando viene de otra pantalla con parte ya escrita y
+ * `conWhatsapp`, si al terminar podrá elegir ese medio.
  */
-const NuevoTicketModal = ({ abierto, inicial, onCerrar, onCrear }) => {
+const NuevoTicketModal = ({ abierto, inicial, conWhatsapp, onCerrar, onCrear }) => {
   const [form, setForm] = useState(vacio);
   const [errores, setErrores] = useState({});
   const [enviando, setEnviando] = useState(false);
@@ -46,7 +47,7 @@ const NuevoTicketModal = ({ abierto, inicial, onCerrar, onCrear }) => {
       abierto={abierto}
       onCerrar={onCerrar}
       titulo="Pedir ayuda"
-      descripcion="Te respondemos por aquí mismo."
+      descripcion={conWhatsapp ? 'Al enviar, eliges si te atendemos por aquí o por WhatsApp.' : 'Te respondemos por aquí mismo.'}
       pie={
         <>
           <Boton variante="secundario" onClick={onCerrar}>Cancelar</Boton>

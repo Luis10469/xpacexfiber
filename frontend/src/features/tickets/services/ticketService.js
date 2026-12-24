@@ -12,6 +12,8 @@ export const obtenerMensajes = async (id) => (await api.get(`/tickets/${id}/mens
 
 export const enviarMensaje = async (id, mensaje) => (await api.post(`/tickets/${id}/mensajes`, { mensaje })).data;
 
+export const elegirCanal = async (id, canal) => (await api.put(`/tickets/${id}/canal`, { canal })).data;
+
 export const obtenerHistorial = async (id) => (await api.get(`/tickets/${id}/historial`)).data.historial;
 
 export const obtenerTecnicos = async () => (await api.get('/tickets/tecnicos')).data.tecnicos;

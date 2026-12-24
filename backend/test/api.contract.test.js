@@ -1160,10 +1160,10 @@ test('un mensaje de más de 2000 letras o que no es texto responde 400 sin escri
   assert.equal(consultas.length, 0);
 });
 
-test('crear tickets y enviar mensajes tiene límite por cuenta', async () => {
-  for (const ruta of ['/api/tickets', '/api/tickets/9/mensajes']) {
+test('crear tickets, enviar mensajes y elegir el medio tiene límite por cuenta', async () => {
+  for (const [method, ruta] of [['POST', '/api/tickets'], ['POST', '/api/tickets/9/mensajes'], ['PUT', '/api/tickets/9/canal']]) {
     sesiones.set(71, 'cliente');
-    const r = await fetch(baseURL + ruta, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tokenDe(71, 'cliente')}` }, body: '{}' });
+    const r = await fetch(baseURL + ruta, { method, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tokenDe(71, 'cliente')}` }, body: '{}' });
     assert.equal(r.status, 400);
     assert.ok(r.headers.get('ratelimit-limit'), ruta);
   }
@@ -1236,3 +1236,74 @@ for (const [ruta, cuerpo] of [
     assert.ok(performance.now() - inicio < 500, 'validar el correo no puede tardar');
   });
 }
+
+// ---------------------------------------------------------------------------
+// Por dónde se atiende un ticket: en el sitio o por WhatsApp (24 de diciembre de 2026)
+// ---------------------------------------------------------------------------
+
+const elegirCanal = (canal, opciones = {}) =>
+  request('/api/tickets/9/canal', { rol: 'cliente', method: 'PUT', body: { canal }, ...opciones });
+
+test('el cliente pasa su ticket a WhatsApp, o lo devuelve, y queda en el historial', async () => {
+  for (const [antes, canal, accion] of [
+    ['app', 'whatsapp', 'Pidió seguir por WhatsApp'],
+    ['whatsapp', 'app', 'Pidió seguir por el sitio'],
+  ]) {
+    consultas = [];
+    respuestas = [[{ id: 9, estado: 'Pendiente', canal: antes }], [], [], [], []];
+    assert.equal((await elegirCanal(canal)).status, 200);
+    assert.match(consultas[0].sql, /c\.usuario_id = @param1/, 'solo encuentra los tickets propios');
+    assert.equal(consultas[1].sql, 'BEGIN');
+    assert.match(consultas[2].sql, /UPDATE tickets\s+SET\s+canal/);
+    assert.deepEqual(consultas[2].params, [canal, '9']);
+    assert.match(consultas[3].sql, /INSERT INTO ticket_historial/);
+    assert.deepEqual(consultas[3].params, ['9', 71, accion]);
+    assert.equal(consultas[4].sql, 'COMMIT');
+  }
+});
+
+test('elegir otra vez el mismo medio no repite el historial', async () => {
+  respuestas = [[{ id: 9, estado: 'Pendiente', canal: 'whatsapp' }]];
+  assert.equal((await elegirCanal('whatsapp')).status, 200);
+  assert.equal(consultas.length, 1);
+});
+
+test('un medio desconocido se rechaza sin consultar la base', async () => {
+  for (const canal of ['correo', '', null, ['app'], { a: 1 }, undefined]) {
+    assert.equal((await elegirCanal(canal)).status, 400, JSON.stringify(canal));
+  }
+  assert.equal(consultas.length, 0);
+});
+
+test('solo el cliente dueño elige el medio, y no en un ticket cerrado', async () => {
+  for (const rol of ['admin', 'tecnico']) assert.equal((await elegirCanal('whatsapp', { rol })).status, 403);
+  assert.equal(consultas.length, 0);
+  respuestas = [[]];
+  assert.equal((await elegirCanal('whatsapp')).status, 404);
+  respuestas = [[{ id: 9, estado: 'Cerrado', canal: 'app' }]];
+  assert.equal((await elegirCanal('whatsapp')).status, 409);
+});
+
+test('si el cliente vuelve a escribir en el sitio, el ticket se atiende otra vez en el sitio', async () => {
+  respuestas = [[{ id: 9, estado: 'Pendiente', canal: 'whatsapp' }], [], [], [], [], []];
+  const r = await request('/api/tickets/9/mensajes', { rol: 'cliente', method: 'POST', body: { mensaje: 'Sigo por aquí' } });
+  assert.equal(r.status, 201);
+  const cambio = consultas.find(({ sql }) => /SET\s+canal/.test(sql));
+  assert.deepEqual(cambio?.params, ['app', '9']);
+});
+
+test('la respuesta del equipo no cambia el medio que eligió el cliente', async () => {
+  respuestas = [[{ id: 9, estado: 'Pendiente', canal: 'whatsapp' }], [], [], [], [], []];
+  const r = await request('/api/tickets/9/mensajes', { rol: 'admin', method: 'POST', body: { mensaje: 'Te escribimos por WhatsApp' } });
+  assert.equal(r.status, 201);
+  assert.ok(!consultas.some(({ sql }) => /SET\s+canal/.test(sql)));
+});
+
+test('la lista y el detalle dicen qué medio eligió el cliente', async () => {
+  respuestas = [[], [{ id: 9, canal: 'whatsapp' }]];
+  await request('/api/tickets', { rol: 'admin' });
+  const detalle = await request('/api/tickets/9', { rol: 'admin' });
+  assert.match(consultas[0].sql, /t\.canal/);
+  assert.match(consultas[1].sql, /t\.canal/);
+  assert.equal(detalle.body.ticket.canal, 'whatsapp');
+});

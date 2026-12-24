@@ -150,3 +150,4 @@ Las bases ya creadas se actualizan con `npm run db:migrar` (desde `backend/`, co
 
 - `002_solicitudes.sql`: solicitudes de instalación y mensajes de contacto del sitio (aplicada en Neon el 21 dic 2026).
 - `003_configuracion.sql`: ajustes editables, como el WhatsApp de la empresa (**falta en Neon**).
+- `004_ticket_canal.sql`: por dónde pidió el cliente que lo atiendan, en el sitio o por WhatsApp (**falta en Neon**).

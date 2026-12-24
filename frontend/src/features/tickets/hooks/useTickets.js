@@ -105,11 +105,16 @@ const useTickets = ({ conTecnicos = false, orden } = {}) => {
     refrescar(ticketId).catch(() => {});
   };
 
+  const elegirCanal = async (ticketId, canal) => {
+    await intentar(() => servicio.elegirCanal(ticketId, canal), 'No se pudo guardar por dónde seguir. Intenta de nuevo.');
+    refrescar(ticketId).catch(() => {});
+  };
+
   return {
     tickets, errorCarga, cargar,
     ticket, mensajes, historial, tecnicos,
     abrir, cerrar,
-    crear, editar, responder,
+    crear, editar, responder, elegirCanal,
   };
 };
 

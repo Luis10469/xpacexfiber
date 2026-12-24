@@ -9,6 +9,7 @@ import {
   deleteTicket,
   getMensajes,
   enviarMensaje,
+  cambiarCanal,
   getHistorial,
   getTecnicos,
 } from "./tickets.controller.js";
@@ -26,6 +27,9 @@ router.delete("/:id", verifyToken, checkRole("admin"), deleteTicket);
 
 // El técnico solo alcanza los que tiene asignados (lo filtra el repositorio)
 router.put("/:id", verifyToken, checkRole("admin", "tecnico"), updateTicket);
+
+// El cliente elige si lo atienden en el sitio o por WhatsApp
+router.put("/:id/canal", verifyToken, checkRole("cliente"), limiteEscritura, cambiarCanal);
 
 // Cualquier sesión: cada quien ve lo suyo
 router.get("/", verifyToken, getTickets);

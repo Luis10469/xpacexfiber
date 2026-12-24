@@ -3,6 +3,9 @@ import { AppError } from '../../errors/AppError.js';
 export const obtenerTickets = (filtros = {}, usuario) => repository.obtenerTickets(filtros, usuario);
 const PRIORIDADES = ["Baja", "Media", "Alta"];
 const MAX_TEXTO = 2000;
+const CERRADO = "Este ticket ya está cerrado. Si el problema sigue, abre uno nuevo.";
+// Por dónde se atiende el ticket y lo que se anota en su historial al elegirlo.
+const CANALES = { app: "Pidió seguir por el sitio", whatsapp: "Pidió seguir por WhatsApp" };
 const texto = (valor) => (typeof valor === "string" ? valor.trim() : "");
 export const crearTicket = async (usuarioId, datos = {}) => {
   const asunto = texto(datos.asunto);
@@ -117,7 +120,7 @@ export const crearMensaje = async (ticketId, usuario, datos) => {
     throw new AppError(404, "Ticket no encontrado.");
   }
   if (usuario.rol === "cliente" && ticket.estado === "Cerrado") {
-    throw new AppError(409, "Este ticket ya está cerrado. Si el problema sigue, abre uno nuevo.");
+    throw new AppError(409, CERRADO);
   }
   await repository.enTransaccion(async (q) => {
     await repository.insertarMensaje(ticketId, usuario, mensaje, q);
@@ -125,9 +128,32 @@ export const crearMensaje = async (ticketId, usuario, datos) => {
     if (usuario.rol === "cliente" && ticket.estado === "Respondido") {
       await repository.actualizarTrasRespuesta(ticketId, q);
     }
+    // Si vuelve a escribir en el sitio, espera la respuesta en el sitio.
+    if (usuario.rol === "cliente" && ticket.canal === "whatsapp") {
+      await repository.cambiarCanal(ticketId, "app", q);
+    }
     if (["admin", "tecnico"].includes(usuario.rol) && !["Resuelto", "Cerrado"].includes(ticket.estado)) {
       await repository.reabrirTrasMensaje(ticketId, q);
     }
+  });
+  return true;
+};
+export const elegirCanal = async (ticketId, usuario, datos) => {
+  const canal = texto(datos?.canal);
+  if (!Object.hasOwn(CANALES, canal)) {
+    throw new AppError(400, "Elige si te atendemos por aquí o por WhatsApp.");
+  }
+  const ticket = await obtenerTicketPorId(ticketId, usuario);
+  if (!ticket) {
+    throw new AppError(404, "Ticket no encontrado.");
+  }
+  if (ticket.estado === "Cerrado") {
+    throw new AppError(409, CERRADO);
+  }
+  if (ticket.canal === canal) return true;
+  await repository.enTransaccion(async (q) => {
+    await repository.cambiarCanal(ticketId, canal, q);
+    await repository.registrarAccion(ticketId, usuario.id, CANALES[canal], q);
   });
   return true;
 };

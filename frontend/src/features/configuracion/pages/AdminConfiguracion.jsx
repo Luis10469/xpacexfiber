@@ -59,7 +59,7 @@ const Configuracion = () => {
         <form onSubmit={guardar} noValidate className="bg-superficie border border-linea rounded-xl p-6 max-w-xl">
           <h2 className="font-titulo text-xl">WhatsApp de la empresa</h2>
           <p className="text-sm text-suave mt-1 mb-5">
-            Cuando un cliente abre un ticket, puede enviarlo también a este número. El cambio vale desde el siguiente ticket.
+            Al pedir ayuda, el cliente elige si lo atienden en el sitio o en este número. El cambio vale de una vez.
           </p>
           <Campo
             etiqueta="Número"

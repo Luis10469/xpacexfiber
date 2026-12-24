@@ -148,9 +148,23 @@ inventados solo en la base local; tabla que pasa a tarjetas en celular.
 - Tabla `configuracion` (migración `003_configuracion.sql`; aplicada en local, **falta en Neon**).
 - `GET /api/configuracion` con sesión; `PUT` solo administración. El número se cambia en
   `Configuración` y vale desde el siguiente ticket; vacío desactiva WhatsApp.
-- El ticket se guarda primero. Después, el cliente ve "Enviar por WhatsApp" (enlace `wa.me` con el
-  mensaje escrito) y lo envía desde su propio WhatsApp. No es un envío automático: eso exige la API
-  de WhatsApp Business de Meta.
+- El ticket se guarda primero. Después, el cliente elige por dónde lo atienden (siguiente sección).
+  WhatsApp se abre con un enlace `wa.me` y el mensaje escrito; lo envía la persona. No es un envío
+  automático: eso exige la API de WhatsApp Business de Meta.
+
+## Elegir por dónde lo atienden (agregado el 24 dic, pedido del usuario)
+
+- Al enviar un ticket, si la empresa tiene número, aparece "¿Por dónde te atendemos?": **Por aquí** o
+  **Por WhatsApp**. Cerrar la ventana equivale a seguir por aquí.
+- En una conversación abierta, el cliente puede "Pasar a WhatsApp" y después "Seguir por aquí".
+- Columna `tickets.canal` (migración `004_ticket_canal.sql`; aplicada en local, **falta en Neon**) y
+  `PUT /api/tickets/:id/canal`, solo para el cliente dueño del ticket. Cada cambio queda en el historial.
+- Administración y técnico ven un ícono en la lista, "Pidió seguir por WhatsApp" en el ticket y un enlace
+  para escribirle a su celular con el saludo ya escrito.
+
+Decisiones mías, el usuario puede corregirlas: se atiende por un solo medio a la vez; si el cliente vuelve a
+escribir en el sitio, el ticket vuelve al sitio; y lo que va por WhatsApp sale de "Por responder" cuando el
+equipo lo pone En proceso, porque esa respuesta no queda en la app.
 
 ## Paneles completos y técnico (agregado el 24 dic, pedido del usuario: "mejora las vistas para cliente y todos los roles")
 
