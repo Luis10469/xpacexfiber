@@ -40,7 +40,7 @@ const CuentaFicha = ({ cuenta, esPropia, onCerrar, onGuardada }) => {
     }
   };
 
-  const sinServicio = cuenta.rol === 'cliente' && !Number(cuenta.es_cliente) && cuenta.estado;
+  const sinPlan = cuenta.rol === 'cliente' && !cuenta.tiene_plan && cuenta.estado;
 
   return (
     <Modal
@@ -56,10 +56,10 @@ const CuentaFicha = ({ cuenta, esPropia, onCerrar, onGuardada }) => {
       }
     >
       <form id="form-ficha-cuenta" onSubmit={guardar} noValidate className="space-y-4">
-        {sinServicio && (
+        {sinPlan && (
           <div className="bg-fondo border border-linea rounded-lg p-4 flex flex-wrap items-center justify-between gap-3">
-            <p className="text-sm text-suave">Todavía no tiene servicio de internet.</p>
-            <Boton tamano="sm" a={`/admin/clientes?cuenta=${cuenta.id}`}>Registrar servicio</Boton>
+            <p className="text-sm text-suave">Todavía no tiene un plan de internet.</p>
+            <Boton tamano="sm" a={`/admin/clientes?cuenta=${cuenta.id}`}>Asignar plan</Boton>
           </div>
         )}
         <Campo etiqueta="Nombre" value={form.nombre} onChange={(e) => cambiar('nombre', e.target.value)} error={errores.nombre} maxLength={100} />

@@ -8,8 +8,6 @@ export default {
   theme: {
     extend: {
       colors: {
-        primary: '#2563eb',
-        secondary: '#1e40af',
         // Paleta SPEFIBER: los valores cambian con el modo (ver index.css).
         fondo: 'var(--fondo)',
         superficie: 'var(--superficie)',
@@ -28,6 +26,7 @@ export default {
         'peligro-suave': 'var(--peligro-suave)',
         info: 'var(--info)',
         'info-suave': 'var(--info-suave)',
+        grafica: 'var(--grafica)',
       },
       fontFamily: {
         titulo: ['Georgia', 'Cambria', '"Times New Roman"', 'serif'],

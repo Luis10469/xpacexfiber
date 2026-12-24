@@ -5,7 +5,7 @@ const Estadistica = ({ etiqueta, valor, detalle, cargando }) => (
     {cargando ? (
       <div className="h-9 w-24 mt-2 rounded bg-fondo animate-pulse" />
     ) : (
-      <p className="text-3xl font-semibold tracking-tight mt-1 tabular-nums">{valor}</p>
+      <p className="text-3xl font-semibold tracking-tight mt-1">{valor}</p>
     )}
     {detalle && !cargando && <p className="text-xs text-tenue mt-1.5">{detalle}</p>}
   </div>

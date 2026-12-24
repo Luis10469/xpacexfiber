@@ -5,7 +5,8 @@ import Modal from '../../../shared/components/UI/Modal.jsx';
 import Boton from '../../../shared/components/UI/Boton.jsx';
 import ConfirmModal from '../../../shared/components/Modals/ConfirmModal.jsx';
 import { fecha, fechaConHora, pesos } from '../../../shared/utils/formato.js';
-import EstadoFactura, { estadoVisible } from './EstadoFactura.jsx';
+import EstadoFactura from './EstadoFactura.jsx';
+import { estadoVisible } from '../utils/facturas.js';
 
 const Dato = ({ etiqueta, children }) => (
   <div>

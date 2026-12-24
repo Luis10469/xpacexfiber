@@ -6,13 +6,16 @@ import Marca from '../../shared/components/Marca/Marca.jsx';
 import useTema from '../../shared/hooks/useTema.js';
 import { useAuth } from '../../features/auth/context/AuthContext.jsx';
 import IdleTimer from '../../features/auth/components/IdleTimer.jsx';
+import { panelDe } from '../../shared/utils/rutas.js';
 import { useNotificaciones } from '../../features/notificaciones/hooks/useNotificaciones.js';
 import NotificationBell from '../../features/notificaciones/components/NotificationBell.jsx';
 import NuevasNoticiasModal from '../../features/notificaciones/components/NuevasNoticiasModal.jsx';
 
-/** Plantilla común de los paneles de administrador y de cliente. */
+const NOMBRE_PANEL = { admin: 'Panel de administración', tecnico: 'Panel del técnico', cliente: 'Mi cuenta' };
+
+/** Plantilla común de los paneles de administrador, técnico y cliente. */
 const PanelLayout = ({ rol }) => {
-  const { user, loading, logout } = useAuth();
+  const { user, logout } = useAuth();
   const { tema, alternar } = useTema();
   const navigate = useNavigate();
   const { pathname } = useLocation();
@@ -33,12 +36,9 @@ const PanelLayout = ({ rol }) => {
     window.scrollTo({ top: 0 });
   }, [pathname]);
 
-  if (loading) {
-    return <div className="min-h-screen bg-fondo" aria-busy="true" />;
-  }
-  if (!user || user.rol !== rol) {
-    return <Navigate to="/login" replace />;
-  }
+  if (!user) return <Navigate to="/login" replace />;
+  // Con sesión pero en el panel de otro rol: se le lleva al suyo.
+  if (user.rol !== rol) return <Navigate to={panelDe(user.rol)} replace />;
 
   const salir = () => {
     logout();
@@ -66,9 +66,7 @@ const PanelLayout = ({ rol }) => {
               </button>
               <Marca />
             </div>
-            <p className="hidden lg:block text-sm text-suave">
-              {rol === 'admin' ? 'Panel de administración' : `Hola, ${user.nombre?.split(' ')[0] || ''}`}
-            </p>
+            <p className="hidden lg:block text-sm text-suave">{NOMBRE_PANEL[rol]}</p>
             <NotificationBell
               notificaciones={notif.notificaciones}
               noLeidas={notif.noLeidas}

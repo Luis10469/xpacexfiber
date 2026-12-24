@@ -5,18 +5,21 @@ import Boton from '../../../shared/components/UI/Boton.jsx';
 
 const vacio = { asunto: '', categoria: 'Conexión', prioridad: 'Media', descripcion: '' };
 
-/** El cliente cuenta su problema; queda como el primer mensaje del ticket. */
-const NuevoTicketModal = ({ abierto, onCerrar, onCrear }) => {
+/**
+ * El cliente cuenta su problema; queda como el primer mensaje del ticket.
+ * `inicial` llega cuando viene de otra pantalla con parte ya escrita.
+ */
+const NuevoTicketModal = ({ abierto, inicial, onCerrar, onCrear }) => {
   const [form, setForm] = useState(vacio);
   const [errores, setErrores] = useState({});
   const [enviando, setEnviando] = useState(false);
 
   useEffect(() => {
     if (abierto) {
-      setForm(vacio);
+      setForm({ ...vacio, ...inicial });
       setErrores({});
     }
-  }, [abierto]);
+  }, [abierto, inicial]);
 
   const cambiar = (campo) => (e) => {
     setForm((f) => ({ ...f, [campo]: e.target.value }));

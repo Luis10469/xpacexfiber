@@ -3,6 +3,9 @@ const MESES = [
   'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre',
 ];
 
+/** "ene", "feb"… en el mismo orden que Date.getMonth(). */
+export const MESES_CORTOS = MESES.map((mes) => mes.slice(0, 3).toLowerCase());
+
 const dosDigitos = (n) => String(n).padStart(2, '0');
 
 /** Hoy en la zona horaria de quien usa el panel, como AAAA-MM-DD. */
@@ -22,3 +25,6 @@ export const periodoDe = (iso) => {
   const [a, m] = iso.split('-').map(Number);
   return `${MESES[m - 1]} ${a}`;
 };
+
+/** "2026-12" -> "dic" */
+export const mesCorto = (periodo) => MESES_CORTOS[Number(periodo.slice(5, 7)) - 1];

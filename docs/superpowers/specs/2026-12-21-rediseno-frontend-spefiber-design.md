@@ -151,3 +151,23 @@ inventados solo en la base local; tabla que pasa a tarjetas en celular.
 - El ticket se guarda primero. Después, el cliente ve "Enviar por WhatsApp" (enlace `wa.me` con el
   mensaje escrito) y lo envía desde su propio WhatsApp. No es un envío automático: eso exige la API
   de WhatsApp Business de Meta.
+
+## Paneles completos y técnico (agregado el 24 dic, pedido del usuario: "mejora las vistas para cliente y todos los roles")
+
+El panel del técnico no estaba en este diseño y varias pantallas pedían datos que la API no daba o daba de
+más. Como el pedido fue directo, se hicieron los cambios pequeños del backend que hacían falta. **Decisiones
+mías, el usuario puede corregirlas:**
+
+- **Técnico** (`/tecnico`): solo ve los tickets que tiene asignados, primero lo urgente, con teléfono,
+  dirección y plan. Puede responder, empezar y marcar resuelto. Cerrar, reabrir un cerrado, cambiar la
+  prioridad y asignar es de administración.
+- **Prueba de velocidad:** mide de verdad contra Cloudflare (unos 16 s, hasta 350 MB) y ofrece pedir ayuda si da
+  menos del 70 % del plan. Comprobada con la red limitada: 20 Mbps → 19,7; 100 Mbps → 68,1 la
+  primera vez y 98,8 y 97,8 al repetir, sin cambiar nada (causa sin establecer). La pantalla pide repetirla antes de
+  avisar.
+- **Sin plan:** quien se registra y todavía no tiene plan sale en su propia pestaña en Clientes y Usuarios, y no
+  cuenta como cliente en el resumen ni en los reportes.
+- **Gráficas** de Reportes en HTML propio; se quitó `chart.js`. Tienen su propio verde (`--grafica`) porque el
+  de la marca no distinguía bien las barras.
+- **Mi perfil** es la misma pantalla para los tres roles. Cambiar la contraseña cierra las demás sesiones.
+- Revisión de seguridad de toda la app: `docs/Seguridad_Revision_2026-12-24.md`.

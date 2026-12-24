@@ -5,7 +5,7 @@ import SoporteVista from '../components/SoporteVista.jsx';
 
 const TicketsAdmin = () => {
   const { user } = useAuth();
-  const datos = useTickets();
+  const datos = useTickets({ conTecnicos: true });
 
   return (
     <div>

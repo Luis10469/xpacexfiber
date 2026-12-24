@@ -8,6 +8,7 @@ import Campo from '../../../shared/components/UI/Campo.jsx';
 import Modal from '../../../shared/components/UI/Modal.jsx';
 import ConfirmModal from '../../../shared/components/Modals/ConfirmModal.jsx';
 import { pesos } from '../../../shared/utils/formato.js';
+import ErrorCarga from '../../../shared/components/UI/ErrorCarga.jsx';
 
 const vacio = { nombre: '', velocidad: '', precio: '', descripcion: '' };
 
@@ -108,12 +109,7 @@ const PlanesAdmin = () => {
         </Boton>
       </EncabezadoPagina>
 
-      {errorCarga && (
-        <div className="text-sm mb-6">
-          <p className="text-peligro">No se pudieron cargar los planes.</p>
-          <Boton variante="secundario" tamano="sm" className="mt-3" onClick={cargar}>Reintentar</Boton>
-        </div>
-      )}
+      {errorCarga && <ErrorCarga mensaje="No se pudieron cargar los planes." onReintentar={cargar} />}
 
       {!errorCarga && planes === null && (
         <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-4">

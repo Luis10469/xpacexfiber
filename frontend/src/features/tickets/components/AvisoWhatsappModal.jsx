@@ -30,15 +30,11 @@ const AvisoWhatsappModal = ({ ticket, numero, nombre, onCerrar }) => (
     pie={
       <>
         <Boton variante="secundario" onClick={onCerrar}>Ahora no</Boton>
-        <a
-          href={ticket ? enlaceWhatsapp(numero, redactar(ticket, nombre)) : undefined}
-          target="_blank"
-          rel="noopener noreferrer"
-          onClick={onCerrar}
-          className="inline-flex items-center justify-center gap-2 font-semibold rounded-full text-sm px-5 py-2.5 bg-acento text-sobre-acento hover:bg-acento-fuerte transition-colors"
-        >
-          <MessageCircle size={16} /> Enviar por WhatsApp
-        </a>
+        {ticket && (
+          <Boton href={enlaceWhatsapp(numero, redactar(ticket, nombre))} onClick={onCerrar}>
+            <MessageCircle size={16} /> Enviar por WhatsApp
+          </Boton>
+        )}
       </>
     }
   >

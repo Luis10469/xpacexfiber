@@ -1,239 +1,74 @@
 import { useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
-import api from '../../../shared/services/api.js';
+import { Link, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
+import PaginaCuenta from '../components/PaginaCuenta.jsx';
+import Campo from '../../../shared/components/UI/Campo.jsx';
+import CampoClave from '../../../shared/components/UI/CampoClave.jsx';
+import Boton from '../../../shared/components/UI/Boton.jsx';
+import api from '../../../shared/services/api.js';
 
 const Registro = () => {
-  const [form, setForm] = useState({
-    nombre: '',
-    correo: '',
-    telefono: '',
-    contraseña: '',
-  });
-  const [loading, setLoading] = useState(false);
+  const [form, setForm] = useState({ nombre: '', correo: '', telefono: '', contraseña: '' });
+  const [errores, setErrores] = useState({});
+  const [enviando, setEnviando] = useState(false);
   const navigate = useNavigate();
 
-  const handleSubmit = async (e) => {
-  e.preventDefault();
+  const cambiar = (campo) => (e) => {
+    setForm((f) => ({ ...f, [campo]: e.target.value }));
+    if (errores[campo]) setErrores(({ [campo]: _, ...resto }) => resto);
+  };
 
-  if (loading) return;
-
-  setLoading(true);
-
-  try {
-    await api.post('/auth/register', form);
-
-    toast.success("Registro exitoso");
-
-    navigate("/login");
-
-  } catch (err) {
-
-    toast.error(
-      err.response?.data?.message || "Error al registrarse"
-    );
-
-  } finally {
-
-    setLoading(false);
-
-  }
-};
+  const registrar = async (e) => {
+    e.preventDefault();
+    setEnviando(true);
+    try {
+      await api.post('/auth/register', form);
+      toast.success('Tu cuenta está lista. Ingresa con tu correo.');
+      navigate('/login', { state: { correo: form.correo.trim() } });
+    } catch (err) {
+      const datos = err.response?.data;
+      if (datos?.campos) setErrores(datos.campos);
+      else toast.error(datos?.message || 'No pudimos crear la cuenta. Intenta de nuevo.');
+      setEnviando(false);
+    }
+  };
 
   return (
-    <div className="min-h-[calc(100vh-100px)] flex items-center justify-center px-4 py-16">
-
-      <div className="w-full max-w-xl">
-
-        {/* ENCABEZADO */}
-        <div className="text-center mb-8">
-
-          <span className="text-blue-400 font-semibold uppercase tracking-widest text-sm">
-            Únete a SpaceX Fiber
-          </span>
-
-          <h1 className="text-4xl md:text-5xl font-black text-white mt-3">
-            Crear cuenta
-          </h1>
-
-          <p className="text-gray-300 mt-4">
-            Regístrate para acceder a nuestros servicios.
-          </p>
-
-        </div>
-
-        {/* TARJETA */}
-        <div
-          className="bg-slate-800/5 backdrop-blur-xl
-          border border-white/10
-          rounded-3xl
-          shadow-2xl
-          p-6 md:p-10"
-        >
-
-          <form onSubmit={handleSubmit} className="space-y-5">
-
-            {/* NOMBRE */}
-            <div>
-              <label className="block text-sm font-semibold text-gray-200 mb-2">
-                Nombre completo
-              </label>
-
-              <input
-                type="text"
-                placeholder="Escribe tu nombre completo"
-                required
-                value={form.nombre}
-                onChange={(e) =>
-                  setForm({
-                    ...form,
-                    nombre: e.target.value,
-                  })
-                }
-                className="w-full px-4 py-4 rounded-xl
-                bg-slate-800/10
-                border border-white/20
-                text-white
-                placeholder-gray-400
-                outline-none
-                focus:border-blue-400
-                focus:ring-2
-                focus:ring-blue-500/30
-                transition"
-              />
-            </div>
-
-            {/* CORREO */}
-            <div>
-              <label className="block text-sm font-semibold text-gray-200 mb-2">
-                Correo electrónico
-              </label>
-
-              <input
-                type="email"
-                placeholder="correo@ejemplo.com"
-                required
-                value={form.correo}
-                onChange={(e) =>
-                  setForm({
-                    ...form,
-                    correo: e.target.value,
-                  })
-                }
-                className="w-full px-4 py-4 rounded-xl
-                bg-slate-800/10
-                border border-white/20
-                text-white
-                placeholder-gray-400
-                outline-none
-                focus:border-blue-400
-                focus:ring-2
-                focus:ring-blue-500/30
-                transition"
-              />
-            </div>
-
-            {/* TELEFONO */}
-            <div>
-              <label className="block text-sm font-semibold text-gray-200 mb-2">
-                Teléfono
-              </label>
-
-              <input
-                type="tel"
-                placeholder="300 123 4567"
-                required
-                value={form.telefono}
-                onChange={(e) =>
-                  setForm({
-                    ...form,
-                    telefono: e.target.value,
-                  })
-                }
-                className="w-full px-4 py-4 rounded-xl
-                bg-slate-800/10
-                border border-white/20
-                text-white
-                placeholder-gray-400
-                outline-none
-                focus:border-blue-400
-                focus:ring-2
-                focus:ring-blue-500/30
-                transition"
-              />
-            </div>
-
-            {/* CONTRASEÑA */}
-            <div>
-              <label className="block text-sm font-semibold text-gray-200 mb-2">
-                Contraseña
-              </label>
-
-              <input
-                type="password"
-                placeholder="Escribe tu contraseña"
-                required
-                value={form.contraseña}
-                onChange={(e) =>
-                  setForm({
-                    ...form,
-                    contraseña: e.target.value,
-                  })
-                }
-                className="w-full px-4 py-4 rounded-xl
-                bg-slate-800/10
-                border border-white/20
-                text-white
-                placeholder-gray-400
-                outline-none
-                focus:border-blue-400
-                focus:ring-2
-                focus:ring-blue-500/30
-                transition"
-              />
-            </div>
-
-            {/* BOTON */}
-          <button
-            type="submit"
-            disabled={loading}
-            className={`
-              w-full py-4 rounded-xl
-              text-white font-bold text-lg
-              shadow-lg transition-all duration-300
-              ${
-                loading
-                  ? "bg-slate-600 cursor-not-allowed"
-                  : "bg-blue-600 hover:bg-blue-500 hover:-translate-y-1 shadow-blue-600/30"
-              }
-            `}
-          >
-            {loading ? "Creando cuenta..." : "Crear cuenta"}
-          </button>
-
-          </form>
-
-          {/* LOGIN */}
-          <div className="text-center mt-6">
-            <p className="text-gray-400">
-              ¿Ya tienes una cuenta?
-            </p>
-
-            <Link
-              to="/login"
-              className="inline-block mt-2
-              text-blue-400
-              hover:text-blue-300
-              font-semibold
-              transition"
-            >
-              Iniciar sesión →
-            </Link>
-          </div>
-
-        </div>
-      </div>
-    </div>
+    <PaginaCuenta
+      titulo="Crear cuenta"
+      descripcion="Para ver tu servicio y tus facturas, y pedir ayuda cuando algo falle."
+      pie={
+        <>
+          ¿Ya tienes cuenta?{' '}
+          <Link to="/login" className="text-acento font-semibold hover:text-acento-fuerte">Ingresa</Link>
+        </>
+      }
+    >
+      <form onSubmit={registrar} noValidate className="space-y-5">
+        <Campo etiqueta="Nombre" value={form.nombre} onChange={cambiar('nombre')} error={errores.nombre} autoComplete="name" maxLength={100} />
+        <Campo etiqueta="Correo" type="email" value={form.correo} onChange={cambiar('correo')} error={errores.correo} autoComplete="email" />
+        <Campo
+          etiqueta="Teléfono"
+          opcional
+          type="tel"
+          inputMode="tel"
+          value={form.telefono}
+          onChange={cambiar('telefono')}
+          error={errores.telefono}
+          autoComplete="tel"
+          maxLength={20}
+        />
+        <CampoClave
+          etiqueta="Contraseña"
+          value={form.contraseña}
+          onChange={cambiar('contraseña')}
+          error={errores.contraseña}
+          ayuda="Mínimo 8 caracteres."
+          autoComplete="new-password"
+        />
+        <Boton type="submit" className="w-full" cargando={enviando} textoCargando="Creando…">Crear cuenta</Boton>
+      </form>
+    </PaginaCuenta>
   );
 };
 

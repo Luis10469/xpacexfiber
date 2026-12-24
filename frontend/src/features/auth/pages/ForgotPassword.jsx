@@ -1,102 +1,48 @@
-import { useState } from "react";
-import { Link } from "react-router-dom";
-import api from "../../../shared/services/api.js";
-import toast from "react-hot-toast";
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import toast from 'react-hot-toast';
+import PaginaCuenta from '../components/PaginaCuenta.jsx';
+import Campo from '../../../shared/components/UI/Campo.jsx';
+import Boton from '../../../shared/components/UI/Boton.jsx';
+import api from '../../../shared/services/api.js';
+
+const volver = <Link to="/login" className="text-acento font-semibold hover:text-acento-fuerte">Volver a ingresar</Link>;
 
 const ForgotPassword = () => {
-  const [correo, setCorreo] = useState("");
-  const [loading, setLoading] = useState(false);
+  const [correo, setCorreo] = useState('');
+  const [enviando, setEnviando] = useState(false);
+  const [enviado, setEnviado] = useState(null);
 
-  const handleSubmit = async (e) => {
+  const pedir = async (e) => {
     e.preventDefault();
-
-    setLoading(true);
-
+    setEnviando(true);
     try {
-
-      const { data } = await api.post("/auth/recover-password", {
-        correo,
-      });
-
-      toast.success(data.message);
-
-      setCorreo("");
-
-    } catch (error) {
-
-      toast.error(
-        error.response?.data?.message ||
-          "No fue posible enviar el correo."
-      );
-
+      const { data } = await api.post('/auth/recover-password', { correo: correo.trim() });
+      setEnviado(data.message);
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'No pudimos enviar el correo. Intenta de nuevo.');
     } finally {
-
-      setLoading(false);
-
+      setEnviando(false);
     }
   };
 
-  return (
-    <div className="min-h-[80vh] flex items-center justify-center px-4">
-
-      <div className="max-w-md w-full bg-slate-800/10 backdrop-blur-md p-8 rounded-2xl border border-white/20 shadow-2xl">
-
-        <h2 className="text-3xl font-bold text-center text-white mb-2">
-          🔑 Recuperar contraseña
-        </h2>
-
-        <p className="text-center text-gray-300 mb-8">
-          Ingresa el correo con el que te registraste.
+  if (enviado) {
+    return (
+      <PaginaCuenta titulo="Revisa tu correo" descripcion={enviado} pie={volver}>
+        <p className="text-sm text-tenue">
+          El enlace sirve durante 30 minutos. Si no lo ves, busca en la carpeta de correo no deseado.
         </p>
+      </PaginaCuenta>
+    );
+  }
 
-        <form
-          onSubmit={handleSubmit}
-          className="space-y-5"
-        >
-
-          <div>
-
-            <label className="block text-white font-semibold mb-2">
-              Correo electrónico
-            </label>
-
-            <input
-              type="email"
-              value={correo}
-              onChange={(e) => setCorreo(e.target.value)}
-              placeholder="usuario@correo.com"
-              required
-              className="w-full px-4 py-3 bg-slate-800/20 border-2 border-white/30 rounded-lg focus:outline-none focus:border-blue-400 text-white placeholder-gray-300 transition"
-            />
-
-          </div>
-
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-lg transition disabled:opacity-50"
-          >
-            {loading
-              ? "Enviando..."
-              : "Enviar enlace de recuperación"}
-          </button>
-
-        </form>
-
-        <div className="text-center mt-6">
-
-          <Link
-            to="/login"
-            className="text-blue-400 hover:underline"
-          >
-            ← Volver al inicio de sesión
-          </Link>
-
-        </div>
-
-      </div>
-
-    </div>
+  return (
+    <PaginaCuenta titulo="Recuperar contraseña" descripcion="Escribe el correo de tu cuenta y te enviamos un enlace para cambiarla." pie={volver}>
+      <form onSubmit={pedir} className="space-y-5">
+        <Campo etiqueta="Correo" type="email" value={correo} onChange={(e) => setCorreo(e.target.value)} autoComplete="email" required />
+        <Boton type="submit" className="w-full" cargando={enviando} textoCargando="Enviando…">Enviar enlace</Boton>
+      </form>
+    </PaginaCuenta>
   );
 };
 

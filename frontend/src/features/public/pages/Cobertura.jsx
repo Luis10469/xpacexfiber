@@ -2,11 +2,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { MapPin, Search } from 'lucide-react';
 import api from '../../../shared/services/api.js';
+import { normalizar } from '../../../shared/utils/texto.js';
 
 // Compara sin mayúsculas ni tildes: "San Jose" encuentra "San José".
-const normalizar = (texto = '') =>
-  texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
-
 const Cobertura = () => {
   const location = useLocation();
   const [busqueda, setBusqueda] = useState(location.state?.busqueda || '');
@@ -20,12 +18,12 @@ const Cobertura = () => {
       .catch(() => setError(true));
   }, []);
 
-  const termino = normalizar(busqueda);
+  const termino = normalizar(busqueda.trim());
   const resultado = useMemo(() => {
     if (!zonas) return [];
     if (!termino) return zonas;
     return zonas.filter(
-      (z) => normalizar(z.nombre).includes(termino) || normalizar(z.descripcion || '').includes(termino)
+      (z) => normalizar(z.nombre).includes(termino) || normalizar(z.descripcion).includes(termino)
     );
   }, [zonas, termino]);
 

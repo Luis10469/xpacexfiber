@@ -5,16 +5,22 @@ import api from '../../../shared/services/api.js';
 import Campo from '../../../shared/components/UI/Campo.jsx';
 import Boton from '../../../shared/components/UI/Boton.jsx';
 import { describirPlan } from '../../../shared/utils/formato.js';
+import { useAuth } from '../../auth/context/AuthContext.jsx';
 
 const vacio = { nombre: '', telefono: '', correo: '', direccion: '', mensaje: '', sitio_web: '' };
 
 const SolicitarServicio = () => {
   const { state } = useLocation();
+  const { user } = useAuth();
   const [planes, setPlanes] = useState([]);
   const [zonas, setZonas] = useState([]);
   const [cargaFallida, setCargaFallida] = useState(false);
   const [form, setForm] = useState({
     ...vacio,
+    // Con sesión abierta, sus datos ya van escritos.
+    nombre: user?.nombre || '',
+    telefono: user?.telefono || '',
+    correo: user?.correo || '',
     zona_id: state?.zona_id ? String(state.zona_id) : '',
     plan_id: state?.plan_id ? String(state.plan_id) : '',
   });

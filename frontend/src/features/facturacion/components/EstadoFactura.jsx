@@ -1,4 +1,4 @@
-import { hoyISO } from '../../../shared/utils/fechas.js';
+import { estadoVisible } from '../utils/facturas.js';
 
 const ESTADOS = {
   pendiente: { texto: 'Por pagar', clase: 'bg-info-suave text-info' },
@@ -6,15 +6,6 @@ const ESTADOS = {
   pagada: { texto: 'Pagada', clase: 'bg-exito-suave text-exito' },
   anulada: { texto: 'Anulada', clase: 'bg-fondo text-tenue border border-linea' },
 };
-
-/**
- * Estado que ve la gente: una factura pendiente cuya fecha de vencimiento ya
- * pasó se muestra como vencida, igual que la cuenta el resumen del panel.
- */
-export const estadoVisible = (factura) =>
-  factura.estado === 'pendiente' && factura.fecha_vencimiento && String(factura.fecha_vencimiento).slice(0, 10) < hoyISO()
-    ? 'vencida'
-    : factura.estado;
 
 const EstadoFactura = ({ factura }) => {
   const estado = estadoVisible(factura);

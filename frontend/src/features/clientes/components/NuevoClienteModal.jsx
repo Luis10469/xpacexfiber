@@ -10,8 +10,8 @@ import { pesos } from '../../../shared/utils/formato.js';
 const vacio = { usuario_id: '', plan_id: '', zona_id: '', direccion: '' };
 
 /**
- * Da de alta el servicio de una persona que ya tiene cuenta (se registró en el
- * sitio o se la creaste en Usuarios) y todavía no es cliente.
+ * Le asigna plan a una persona que ya tiene cuenta (se registró en el sitio o
+ * se la creaste en Usuarios) y todavía no tiene uno.
  */
 const NuevoClienteModal = ({ abierto, cuentaInicial = '', planes, zonas, onCerrar, onCreado }) => {
   const [cuentas, setCuentas] = useState(null);
@@ -21,15 +21,26 @@ const NuevoClienteModal = ({ abierto, cuentaInicial = '', planes, zonas, onCerra
   const [guardando, setGuardando] = useState(false);
 
   useEffect(() => {
-    if (!abierto) return;
+    if (!abierto) return undefined;
+    // La lista pedida para otra cuenta puede llegar de última y borrar la elegida: se descarta.
+    let vigente = true;
     setForm({ ...vacio, usuario_id: cuentaInicial });
     setErrores({});
     setCuentas(null);
     setErrorCuentas(false);
     api
       .get('/usuarios')
-      .then(({ data }) => setCuentas(data.filter((u) => u.rol === 'cliente' && !Number(u.es_cliente) && u.estado)))
-      .catch(() => setErrorCuentas(true));
+      .then(({ data }) => {
+        if (!vigente) return;
+        const sinPlan = data.filter((u) => u.rol === 'cliente' && !u.tiene_plan && u.estado);
+        setCuentas(sinPlan);
+        // La cuenta pedida puede haber quedado desactivada: no se deja elegida sin que se vea.
+        if (!sinPlan.some((u) => String(u.id) === cuentaInicial)) setForm((f) => ({ ...f, usuario_id: '' }));
+      })
+      .catch(() => vigente && setErrorCuentas(true));
+    return () => {
+      vigente = false;
+    };
   }, [abierto, cuentaInicial]);
 
   const cambiar = (campo) => (e) => {
@@ -68,7 +79,7 @@ const NuevoClienteModal = ({ abierto, cuentaInicial = '', planes, zonas, onCerra
       abierto={abierto}
       onCerrar={onCerrar}
       titulo="Nuevo cliente"
-      descripcion="Asigna el servicio a una persona que ya tiene cuenta."
+      descripcion="Asígnale un plan a una persona que ya tiene cuenta."
       pie={
         sinCuentas ? (
           <Boton variante="secundario" onClick={onCerrar}>Entendido</Boton>
@@ -88,7 +99,7 @@ const NuevoClienteModal = ({ abierto, cuentaInicial = '', planes, zonas, onCerra
 
       {sinCuentas && (
         <div className="text-suave space-y-3">
-          <p>No hay cuentas esperando servicio.</p>
+          <p>No hay cuentas sin plan.</p>
           <p className="text-sm">
             La persona puede registrarse en el sitio, o puedes crearle la cuenta en{' '}
             <Link to="/admin/usuarios" className="text-acento font-semibold hover:text-acento-fuerte" onClick={onCerrar}>

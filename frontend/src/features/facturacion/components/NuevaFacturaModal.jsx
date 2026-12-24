@@ -8,15 +8,9 @@ import Boton from '../../../shared/components/UI/Boton.jsx';
 import ConfirmModal from '../../../shared/components/Modals/ConfirmModal.jsx';
 import { pesos } from '../../../shared/utils/formato.js';
 import { hoyISO, periodoDe, sumarDias } from '../../../shared/utils/fechas.js';
+import { normalizar } from '../../../shared/utils/texto.js';
 
 const DIAS_PARA_PAGAR = 10;
-
-const normalizar = (t) =>
-  (t || '')
-    .toString()
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '');
 
 const formularioVacio = () => {
   const hoy = hoyISO();

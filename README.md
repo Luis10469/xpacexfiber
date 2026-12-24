@@ -1,6 +1,6 @@
 # SpaceX Fiber
 
-Proyecto académico de gestión de servicios de internet para el SENA, también identificado como WiFiConnect en documentos históricos. Incluye portal público, panel administrativo y panel del cliente.
+Proyecto académico de gestión de servicios de internet para el SENA, también identificado como WiFiConnect en documentos históricos. Incluye portal público y paneles de administración, técnico y cliente.
 
 El proyecto usa React 18, Vite y Tailwind en el frontend, una API REST con Node.js y Express, y PostgreSQL (Neon en producción). El backend es un monolito organizado por módulos de negocio.
 
@@ -18,14 +18,13 @@ Los documentos Word, PDF y las bitácoras anteriores describen etapas histórica
 APP/
 ├── backend/
 │   ├── src/
-│   │   ├── modules/        # 11 módulos: rutas, controladores, servicios y repositorios
+│   │   ├── modules/        # 13 módulos: rutas, controladores, servicios y repositorios
 │   │   ├── config/         # PostgreSQL y correo
-│   │   ├── middleware/     # JWT, roles, rate limit y uploads
+│   │   ├── middleware/     # JWT, roles y límites de intentos
 │   │   ├── errors/         # Errores de aplicación
 │   │   ├── jobs/           # Planificación de tareas
 │   │   ├── routes/         # Composición de la API
 │   │   ├── templates/      # Correo y sus imágenes
-│   │   ├── infrastructure/
 │   │   ├── utils/
 │   │   ├── app.js          # Aplicación Express, sin abrir puerto
 │   │   └── server.js       # Conexión, tareas y escucha HTTP
@@ -72,6 +71,12 @@ npm run dev:frontend
 
 Frontend: `http://localhost:5173`. API: `http://localhost:4000/api`. `VITE_API_URL` configura el destino de Axios.
 
+El servidor de desarrollo del sitio solo atiende a este computador. Para verlo un momento desde un celular en el mismo wifi, y solo en una red de confianza:
+
+```powershell
+$env:VITE_API_URL="/api"; npm --prefix frontend run dev -- --host
+```
+
 ## Verificación
 
 ```powershell
@@ -92,7 +97,7 @@ Las pruebas cargan `app.js`, simulan la base de datos y el correo, y no leen `.e
 
 Autenticación y recuperación de contraseña; usuarios; clientes y servicio contratado; planes; zonas; dashboard; auditoría de accesos; tickets con mensajes; noticias y notificaciones; reportes; facturación manual con sugerencias y control de duplicados.
 
-La facturación mensual automática permanece sin activar. El medidor de velocidad del portal del cliente es una simulación, no una medición de red.
+La facturación mensual automática permanece sin activar. El medidor de velocidad del portal del cliente mide de verdad, contra los servidores de Cloudflare.
 
 ## Autoría
 

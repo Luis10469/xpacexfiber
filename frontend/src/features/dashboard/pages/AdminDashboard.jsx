@@ -4,12 +4,11 @@ import { ChevronRight, Inbox, LifeBuoy, Receipt } from 'lucide-react';
 import api from '../../../shared/services/api.js';
 import EncabezadoPagina from '../../../shared/components/UI/EncabezadoPagina.jsx';
 import Estadistica from '../../../shared/components/UI/Estadistica.jsx';
-import Boton from '../../../shared/components/UI/Boton.jsx';
+import ErrorCarga from '../../../shared/components/UI/ErrorCarga.jsx';
 import { pesos } from '../../../shared/utils/formato.js';
+import { plural } from '../../../shared/utils/texto.js';
 
 const hoy = new Intl.DateTimeFormat('es-CO', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
-
-const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
 
 const AdminDashboard = () => {
   const [datos, setDatos] = useState(null);
@@ -56,12 +55,7 @@ const AdminDashboard = () => {
     <div>
       <EncabezadoPagina titulo="Resumen" descripcion={hoy.charAt(0).toUpperCase() + hoy.slice(1)} />
 
-      {error && (
-        <div className="mb-8 text-sm">
-          <p className="text-peligro">No se pudo cargar el resumen.</p>
-          <Boton variante="secundario" tamano="sm" className="mt-3" onClick={cargar}>Reintentar</Boton>
-        </div>
-      )}
+      {error && <ErrorCarga mensaje="No se pudo cargar el resumen." onReintentar={cargar} />}
 
       <section className="mb-10">
         <h2 className="text-sm font-semibold text-suave mb-3">Para atender</h2>

@@ -1,307 +1,125 @@
-import { useEffect, useState } from "react";
-import api from "../../../shared/services/api.js";
-import toast from "react-hot-toast";
-import "../components/chartSetup.js";
-import IngresosMensualesChart from "../components/IngresosMensualesChart.jsx";
-import ClientesPorZonaChart from "../components/ClientesPorZonaChart.jsx";
-import TicketsPorEstadoChart from "../components/TicketsPorEstadoChart.jsx";
-import PlanesMasContratadosChart from "../components/PlanesMasContratadosChart.jsx";
-import CrecimientoClientesChart from "../components/CrecimientoClientesChart.jsx";
+import { useState } from 'react';
+import useDatos from '../../../shared/hooks/useDatos.js';
+import EncabezadoPagina from '../../../shared/components/UI/EncabezadoPagina.jsx';
+import ErrorCarga from '../../../shared/components/UI/ErrorCarga.jsx';
+import Estadistica from '../../../shared/components/UI/Estadistica.jsx';
+import { pesos, pesosCortos } from '../../../shared/utils/formato.js';
+import { ESTADOS_TICKET } from '../../tickets/components/EstadoTicket.jsx';
+import ColumnasPorMes from '../components/ColumnasPorMes.jsx';
+import ListaBarras from '../components/ListaBarras.jsx';
 
-const DATOS_INICIALES = {
-  resumen: {
-    clientesActivos: 0,
-    ingresosMes: 0,
-    ticketsAbiertos: 0,
-    zonasCubiertas: 0,
-  },
-  ingresosMensuales: [],
-  clientesPorZona: [],
-  ticketsPorEstado: [],
-  planesMasContratados: [],
-  crecimientoClientes: [],
-};
+const Filtro = ({ etiqueta, valor, onCambiar, children, className = '' }) => (
+  <label className={`text-xs text-suave min-w-0 ${className}`}>
+    {etiqueta}
+    <select
+      value={valor}
+      onChange={(e) => onCambiar(e.target.value)}
+      className="w-full mt-1 bg-superficie border border-linea rounded-lg px-3 py-2 text-sm text-texto focus:outline-none focus:border-acento"
+    >
+      {children}
+    </select>
+  </label>
+);
+
+const deMayorAMenor = (lista) => [...lista].sort((a, b) => b.total - a.total);
 
 const Reportes = () => {
-  const [datos, setDatos] = useState(DATOS_INICIALES);
-  const [zonas, setZonas] = useState([]);
-  const [planes, setPlanes] = useState([]);
-  const [cargando, setCargando] = useState(true);
+  const [meses, setMeses] = useState('6');
+  const [zona, setZona] = useState('');
+  const [plan, setPlan] = useState('');
+  const { datos: zonas } = useDatos('/zonas');
+  const { datos: planes } = useDatos('/planes');
 
-  const [filtros, setFiltros] = useState({
-    meses: "6",
-    zona_id: "",
-    plan_id: "",
-  });
+  const filtros = new URLSearchParams({ meses });
+  if (zona) filtros.set('zona_id', zona);
+  if (plan) filtros.set('plan_id', plan);
+  const { datos, error, cargando, recargar } = useDatos(`/reportes?${filtros}`);
 
-  // ==========================
-  // CARGAR ZONAS Y PLANES (FILTROS)
-  // ==========================
-
-  useEffect(() => {
-    const cargarFiltros = async () => {
-      try {
-        const [resZonas, resPlanes] = await Promise.all([
-          api.get("/zonas"),
-          api.get("/planes"),
-        ]);
-
-        setZonas(resZonas.data || []);
-        setPlanes(resPlanes.data || []);
-      } catch (error) {
-        console.error("Error cargando zonas/planes:", error);
-      }
-    };
-
-    cargarFiltros();
-  }, []);
-
-  // ==========================
-  // CARGAR REPORTES
-  // ==========================
-
-  useEffect(() => {
-    const cargarReportes = async () => {
-      setCargando(true);
-
-      try {
-        const params = Object.fromEntries(
-          Object.entries(filtros).filter(([, v]) => v !== "")
-        );
-
-        const { data } = await api.get("/reportes", { params });
-
-        setDatos(data);
-      } catch (error) {
-        console.error("Error cargando reportes:", error);
-        toast.error("No se pudieron cargar los reportes.");
-      } finally {
-        setCargando(false);
-      }
-    };
-
-    cargarReportes();
-  }, [filtros]);
-
-  const actualizarFiltro = (campo, valor) => {
-    setFiltros((prev) => ({ ...prev, [campo]: valor }));
-  };
+  const totalPorEstado = Object.fromEntries((datos?.ticketsPorEstado || []).map((t) => [t.estado, t.total]));
 
   return (
-    <div className="w-full">
+    <div>
+      <EncabezadoPagina titulo="Reportes" descripcion="Cómo van los clientes, los cobros y el soporte." />
 
-      {/* ==========================
-          ENCABEZADO
-      ========================== */}
-
-      <div className="mb-8">
-        <p className="text-blue-400 uppercase text-sm font-semibold tracking-widest">
-          Administración
-        </p>
-
-        <h1 className="text-3xl md:text-4xl font-bold text-white mt-1">
-          Reportes y Estadísticas
-        </h1>
-
-        <p className="text-slate-400 mt-2">
-          Indicadores en tiempo real del sistema, con datos reales de la base de datos.
-        </p>
-      </div>
-
-      {/* ==========================
-          FILTROS
-      ========================== */}
-
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
-
-        <select
-          value={filtros.meses}
-          onChange={(e) => actualizarFiltro("meses", e.target.value)}
-          className="
-            w-full
-            bg-slate-800
-            border
-            border-slate-700
-            rounded-xl
-            px-5
-            py-4
-            outline-none
-            focus:border-blue-500
-            focus:ring-2
-            focus:ring-blue-500/20
-            text-white
-          "
-        >
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 max-w-2xl mb-6">
+        <Filtro etiqueta="Periodo" valor={meses} onCambiar={setMeses} className="col-span-2 sm:col-span-1">
           <option value="3">Últimos 3 meses</option>
           <option value="6">Últimos 6 meses</option>
           <option value="12">Últimos 12 meses</option>
-        </select>
-
-        <select
-          value={filtros.zona_id}
-          onChange={(e) => actualizarFiltro("zona_id", e.target.value)}
-          className="
-            w-full
-            bg-slate-800
-            border
-            border-slate-700
-            rounded-xl
-            px-5
-            py-4
-            outline-none
-            focus:border-blue-500
-            focus:ring-2
-            focus:ring-blue-500/20
-            text-white
-          "
-        >
-          <option value="">Todas las zonas</option>
-          {zonas.map((z) => (
-            <option key={z.id} value={z.id}>{z.nombre}</option>
-          ))}
-        </select>
-
-        <select
-          value={filtros.plan_id}
-          onChange={(e) => actualizarFiltro("plan_id", e.target.value)}
-          className="
-            w-full
-            bg-slate-800
-            border
-            border-slate-700
-            rounded-xl
-            px-5
-            py-4
-            outline-none
-            focus:border-blue-500
-            focus:ring-2
-            focus:ring-blue-500/20
-            text-white
-          "
-        >
-          <option value="">Todos los planes</option>
-          {planes.map((p) => (
-            <option key={p.id} value={p.id}>{p.nombre}</option>
-          ))}
-        </select>
-
+        </Filtro>
+        <Filtro etiqueta="Zona" valor={zona} onCambiar={setZona}>
+          <option value="">Todas</option>
+          {zonas?.map((z) => <option key={z.id} value={z.id}>{z.nombre}</option>)}
+        </Filtro>
+        <Filtro etiqueta="Plan" valor={plan} onCambiar={setPlan}>
+          <option value="">Todos</option>
+          {planes?.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
+        </Filtro>
       </div>
 
-      {/* ==========================
-          TARJETAS
-      ========================== */}
+      {error && <ErrorCarga mensaje="No se pudieron cargar los reportes." onReintentar={recargar} />}
 
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6 mb-8">
-
-        <div className="
-          bg-slate-800
-          border
-          border-slate-700
-          rounded-2xl
-          p-8
-          shadow-xl
-          hover:border-blue-500
-          hover:shadow-blue-500/10
-          transition-all
-        ">
-          <p className="text-slate-400 text-lg">👥 Clientes Activos</p>
-          <h2 className="text-5xl font-bold text-blue-500 mt-4">
-            {datos.resumen.clientesActivos}
-          </h2>
+      {!datos && !error && (
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            {[0, 1, 2, 3].map((i) => <div key={i} className="h-24 rounded-xl bg-superficie border border-linea animate-pulse" />)}
+          </div>
+          <div className="h-80 rounded-xl bg-superficie border border-linea animate-pulse" />
         </div>
-
-        <div className="
-          bg-slate-800
-          border
-          border-slate-700
-          rounded-2xl
-          p-8
-          shadow-xl
-          hover:border-green-500
-          hover:shadow-green-500/10
-          transition-all
-        ">
-          <p className="text-slate-400 text-lg">💰 Ingresos del Mes</p>
-          <h2 className="text-5xl font-bold text-green-500 mt-4">
-            ${datos.resumen.ingresosMes.toLocaleString("es-CO")}
-          </h2>
-        </div>
-
-        <div className="
-          bg-slate-800
-          border
-          border-slate-700
-          rounded-2xl
-          p-8
-          shadow-xl
-          hover:border-red-500
-          hover:shadow-red-500/10
-          transition-all
-        ">
-          <p className="text-slate-400 text-lg">🎫 Tickets Abiertos</p>
-          <h2 className="text-5xl font-bold text-red-500 mt-4">
-            {datos.resumen.ticketsAbiertos}
-          </h2>
-        </div>
-
-        <div className="
-          bg-slate-800
-          border
-          border-slate-700
-          rounded-2xl
-          p-8
-          shadow-xl
-          hover:border-purple-500
-          hover:shadow-purple-500/10
-          transition-all
-        ">
-          <p className="text-slate-400 text-lg">📍 Zonas Cubiertas</p>
-          <h2 className="text-5xl font-bold text-purple-500 mt-4">
-            {datos.resumen.zonasCubiertas}
-          </h2>
-        </div>
-
-      </div>
-
-      {/* ==========================
-          GRÁFICAS
-      ========================== */}
-
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-
-        <div className="lg:col-span-2 bg-slate-800 border border-slate-700 rounded-2xl p-6 shadow-xl">
-          <h3 className="font-bold text-white mb-4">Ingresos mensuales</h3>
-          <IngresosMensualesChart data={datos.ingresosMensuales} />
-        </div>
-
-        <div className="bg-slate-800 border border-slate-700 rounded-2xl p-6 shadow-xl">
-          <h3 className="font-bold text-white mb-4">Clientes por zona</h3>
-          <ClientesPorZonaChart data={datos.clientesPorZona} />
-        </div>
-
-        <div className="bg-slate-800 border border-slate-700 rounded-2xl p-6 shadow-xl">
-          <h3 className="font-bold text-white mb-4">Tickets por estado</h3>
-          <TicketsPorEstadoChart data={datos.ticketsPorEstado} />
-        </div>
-
-        <div className="bg-slate-800 border border-slate-700 rounded-2xl p-6 shadow-xl">
-          <h3 className="font-bold text-white mb-4">Planes más contratados</h3>
-          <PlanesMasContratadosChart data={datos.planesMasContratados} />
-        </div>
-
-        <div className="lg:col-span-2 bg-slate-800 border border-slate-700 rounded-2xl p-6 shadow-xl">
-          <h3 className="font-bold text-white mb-4">Crecimiento de clientes</h3>
-          <CrecimientoClientesChart data={datos.crecimientoClientes} />
-        </div>
-
-      </div>
-
-      {cargando && (
-        <p className="text-slate-500 text-sm text-center mt-6">
-          Actualizando datos...
-        </p>
       )}
 
+      {datos && (
+        <div className={`space-y-4 transition-opacity ${cargando ? 'opacity-60' : ''}`} aria-busy={cargando}>
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <Estadistica etiqueta="Clientes activos" valor={datos.resumen.clientesActivos} detalle="Hoy" />
+            <Estadistica etiqueta="Cobrado este mes" valor={pesos(datos.resumen.ingresosMes)} detalle="Facturas de este mes ya pagadas" />
+            <Estadistica etiqueta="Tickets abiertos" valor={datos.resumen.ticketsAbiertos} detalle="Hoy" />
+            <Estadistica etiqueta="Zonas con clientes" valor={datos.resumen.zonasCubiertas} detalle="Hoy" />
+          </div>
+
+          <div className="grid lg:grid-cols-2 gap-4">
+            <ColumnasPorMes
+              titulo="Facturas pagadas"
+              nota="Por el mes en que se emitieron"
+              unidad="Pagado"
+              datos={datos.ingresosMensuales}
+              formato={pesos}
+              formatoEje={pesosCortos}
+              vacia="No hay facturas pagadas en estos meses."
+            />
+            <ColumnasPorMes
+              titulo="Instalaciones"
+              nota="Servicios nuevos por mes"
+              unidad="Instalaciones"
+              datos={datos.crecimientoClientes}
+              formato={String}
+              formatoEje={String}
+              vacia="No hay instalaciones en estos meses."
+            />
+          </div>
+
+          <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-4 items-start">
+            <ListaBarras
+              titulo="Clientes por zona"
+              nota={zona ? 'Activos hoy, en todas las zonas' : 'Activos hoy'}
+              datos={deMayorAMenor(datos.clientesPorZona.map((z) => ({ nombre: z.zona, total: z.total })))}
+              vacia="Todavía no hay clientes activos."
+            />
+            <ListaBarras
+              titulo="Clientes por plan"
+              nota={plan ? 'Activos hoy, en todos los planes' : 'Activos hoy'}
+              datos={deMayorAMenor(datos.planesMasContratados.map((p) => ({ nombre: p.plan, total: p.total })))}
+              vacia="Todavía no hay clientes activos."
+            />
+            <ListaBarras
+              titulo="Tickets por estado"
+              nota="Todos los que se han creado"
+              datos={ESTADOS_TICKET.map((estado) => ({ nombre: estado, total: totalPorEstado[estado] || 0 }))}
+              vacia="Todavía no hay tickets."
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 };

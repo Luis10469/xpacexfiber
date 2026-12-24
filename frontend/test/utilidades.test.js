@@ -1,0 +1,124 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { panelDe } from '../src/shared/utils/rutas.js';
+import { hoyISO, mesCorto, sumarDias } from '../src/shared/utils/fechas.js';
+import { deuda, estadoVisible } from '../src/features/facturacion/utils/facturas.js';
+import { aMbps, mbpsDelPlan, mediana, textoMbps } from '../src/features/servicio/utils/velocidad.js';
+import { describirNavegador } from '../src/features/auditoria/utils/navegador.js';
+import { escalaLimpia } from '../src/features/reportes/utils/escala.js';
+import { normalizar, plural } from '../src/shared/utils/texto.js';
+import { fecha, fechaConHora, pesosCortos } from '../src/shared/utils/formato.js';
+import { estadoServicio } from '../src/features/clientes/utils/estadoServicio.js';
+
+test('cada rol entra a su propio panel', () => {
+  assert.equal(panelDe('admin'), '/admin');
+  assert.equal(panelDe('tecnico'), '/tecnico');
+  assert.equal(panelDe('cliente'), '/cliente');
+});
+
+test('un rol desconocido va al inicio del sitio, no a un panel ajeno', () => {
+  assert.equal(panelDe('otro'), '/');
+  assert.equal(panelDe(undefined), '/');
+});
+
+const ayer = sumarDias(hoyISO(), -1);
+const manana = sumarDias(hoyISO(), 1);
+const factura = (estado, fecha_vencimiento, monto = 80000) => ({ estado, fecha_vencimiento, monto });
+
+test('una factura pendiente pasada de fecha se ve vencida; la que vence hoy todavía no', () => {
+  assert.equal(estadoVisible(factura('pendiente', ayer)), 'vencida');
+  assert.equal(estadoVisible(factura('pendiente', hoyISO())), 'pendiente');
+  assert.equal(estadoVisible(factura('pagada', ayer)), 'pagada');
+});
+
+test('la deuda suma lo pendiente y lo vencido, y deja fuera lo pagado y lo anulado', () => {
+  const d = deuda([factura('pagada', ayer), factura('vencida', ayer, 50000), factura('pendiente', manana), factura('anulada', ayer)]);
+  assert.equal(d.total, 130000);
+  assert.equal(d.facturas.length, 2);
+  assert.equal(d.vencidas, 1);
+  assert.equal(d.primera.monto, 50000, 'primero la que venció antes');
+});
+
+test('sin deudas el total es cero y no hay próxima factura', () => {
+  assert.deepEqual(deuda([factura('pagada', ayer)]), { total: 0, facturas: [], vencidas: 0, primera: null });
+});
+
+test('los megabits salen de los bytes y del tiempo', () => {
+  assert.equal(aMbps(12_500_000, 1000), 100);
+  assert.equal(aMbps(1000, 0), 0);
+});
+
+test('la mediana no se deja llevar por un valor extremo', () => {
+  assert.equal(mediana([10, 500, 12]), 12);
+  assert.equal(mediana([10, 20]), 15);
+});
+
+test('la velocidad del plan se lee del texto que escribe el administrador', () => {
+  assert.equal(mbpsDelPlan('300 Mbps'), 300);
+  assert.equal(mbpsDelPlan('1 Gbps'), 1000);
+  assert.equal(mbpsDelPlan('900'), 900);
+  assert.equal(mbpsDelPlan('Hasta 1,5 Gbps'), 1500);
+  assert.equal(mbpsDelPlan('Ilimitado'), null);
+  assert.equal(mbpsDelPlan(null), null);
+});
+
+test('la medida se escribe con un decimal solo cuando es menor de 100', () => {
+  assert.equal(textoMbps(94.27), '94,3');
+  assert.equal(textoMbps(312.8), '313');
+});
+
+test('el navegador se cuenta en palabras', () => {
+  const chrome = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36';
+  assert.equal(describirNavegador(chrome), 'Chrome en Windows');
+  assert.equal(describirNavegador(`${chrome} Edg/143.0.0.0`), 'Edge en Windows');
+  assert.equal(describirNavegador('Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1'), 'Safari en iPhone');
+  assert.equal(describirNavegador('Mozilla/5.0 (Linux; Android 15; SM-A556E) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36'), 'Chrome en Android');
+  assert.equal(describirNavegador('curl/8.9.1'), 'Otro programa');
+  assert.equal(describirNavegador(null), 'Sin dato');
+});
+
+test('el eje de una gráfica sube a números redondos', () => {
+  assert.deepEqual(escalaLimpia(237000), [0, 100000, 200000, 300000]);
+  assert.deepEqual(escalaLimpia(3), [0, 1, 2, 3]);
+  assert.deepEqual(escalaLimpia(1), [0, 1]);
+  assert.deepEqual(escalaLimpia(0), [0]);
+});
+
+test('el mes de una gráfica se escribe corto, y con el año cuando cambia', () => {
+  assert.equal(mesCorto('2026-12'), 'dic');
+  assert.equal(mesCorto('2027-01'), 'ene');
+});
+
+test('la búsqueda no distingue mayúsculas ni tildes', () => {
+  assert.equal(normalizar('Ángela ÑUÑEZ'), 'angela nunez');
+  assert.equal(normalizar(null), '');
+  assert.equal(normalizar(120), '120');
+});
+
+test('el singular solo se usa para uno', () => {
+  assert.equal(plural(1, 'factura', 'facturas'), '1 factura');
+  assert.equal(plural(0, 'factura', 'facturas'), '0 facturas');
+  assert.equal(plural(3, 'factura', 'facturas'), '3 facturas');
+});
+
+test('el eje de una gráfica muestra la plata abreviada', () => {
+  const texto = (v) => pesosCortos(v).replace(/\u00a0/g, ' ');
+  assert.equal(texto(0), '$ 0');
+  assert.equal(texto(500), '$ 500');
+  assert.equal(texto(300000), '$ 300 mil');
+  assert.equal(texto(1500000), '$ 1,5 M');
+});
+
+test('quien se registró y no tiene plan aparece sin plan, no como cliente activo', () => {
+  assert.equal(estadoServicio({ plan_id: null, estado: 'activo' }), 'sin-plan');
+  assert.equal(estadoServicio({ plan_id: 3, estado: 'activo' }), 'activo');
+  assert.equal(estadoServicio({ plan_id: 3, estado: 'suspendido' }), 'suspendido');
+});
+
+test('las fechas se escriben cortas, igual en todos los navegadores', () => {
+  assert.equal(fecha('2026-12-28'), '28 dic 2026');
+  assert.equal(fecha(null), '');
+  const esteAno = new Date().getFullYear();
+  assert.match(fechaConHora(`${esteAno}-12-21T15:40:00`), /^21 dic, 3:40/);
+  assert.match(fechaConHora('2020-03-05T15:40:00'), /^5 mar 2020, 3:40/, 'de otro año lleva el año');
+});

@@ -19,6 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import Marca from '../../../shared/components/Marca/Marca.jsx';
+import { panelDe } from '../../../shared/utils/rutas.js';
 
 const menuAdmin = [
   { items: [{ to: '/admin', texto: 'Resumen', icono: LayoutDashboard, fin: true }] },
@@ -62,6 +63,17 @@ const menuCliente = [
   },
 ];
 
+const menuTecnico = [
+  {
+    items: [
+      { to: '/tecnico', texto: 'Mis tickets', icono: LifeBuoy, fin: true },
+      { to: '/tecnico/perfil', texto: 'Mi perfil', icono: UserRound },
+    ],
+  },
+];
+
+const MENUS = { admin: menuAdmin, tecnico: menuTecnico, cliente: menuCliente };
+
 const claseItem = ({ isActive }) =>
   `flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors ${
     isActive ? 'bg-fondo text-texto font-semibold' : 'text-suave hover:text-texto hover:bg-fondo'
@@ -72,12 +84,13 @@ const claseItem = ({ isActive }) =>
  * muestra como cajón cuando `abierto` es true.
  */
 const Sidebar = ({ rol, usuario, tema, alternarTema, onSalir, abierto, onCerrar }) => {
-  const menu = rol === 'admin' ? menuAdmin : menuCliente;
+  const menu = MENUS[rol];
+  const panel = panelDe(rol);
 
   const contenido = (
     <div className="h-full flex flex-col">
       <div className="h-16 px-5 flex items-center justify-between border-b border-linea shrink-0">
-        <NavLink to={rol === 'admin' ? '/admin' : '/cliente'} onClick={onCerrar} aria-label="Ir al resumen">
+        <NavLink to={panel} onClick={onCerrar} aria-label="Ir al inicio del panel">
           <Marca />
         </NavLink>
         <button type="button" onClick={onCerrar} aria-label="Cerrar menú" className="lg:hidden text-suave">
@@ -106,8 +119,10 @@ const Sidebar = ({ rol, usuario, tema, alternarTema, onSalir, abierto, onCerrar 
       </nav>
 
       <div className="border-t border-linea p-4 shrink-0">
-        <p className="text-sm font-semibold truncate">{usuario?.nombre}</p>
-        <p className="text-xs text-tenue truncate">{usuario?.correo}</p>
+        <NavLink to={`${panel}/perfil`} onClick={onCerrar} className="block group" title="Mi perfil">
+          <p className="text-sm font-semibold truncate group-hover:text-acento transition-colors">{usuario?.nombre}</p>
+          <p className="text-xs text-tenue truncate">{usuario?.correo}</p>
+        </NavLink>
         <div className="mt-3 flex items-center gap-2">
           <button
             type="button"

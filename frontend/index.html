@@ -2,20 +2,10 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8" />
-  <link rel="icon" type="image/svg+xml" href="/logo.svg" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>SPEFIBER</title>
-  <script>
-    // Aplica el modo guardado (o el del sistema) antes de pintar, para que no parpadee.
-    (function () {
-      try {
-        var t = localStorage.getItem('tema');
-        if (t === 'oscuro' || (!t && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
-          document.documentElement.classList.add('dark');
-        }
-      } catch (e) {}
-    })();
-  </script>
+  <script src="/tema.js"></script>
 </head>
 <body>
   <div id="root"></div>

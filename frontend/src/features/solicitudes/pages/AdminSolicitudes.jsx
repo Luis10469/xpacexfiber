@@ -5,6 +5,8 @@ import api from '../../../shared/services/api.js';
 import Boton from '../../../shared/components/UI/Boton.jsx';
 import EncabezadoPagina from '../../../shared/components/UI/EncabezadoPagina.jsx';
 import { fechaConHora, pesos } from '../../../shared/utils/formato.js';
+import Pestanas from '../../../shared/components/UI/Pestanas.jsx';
+import ErrorCarga from '../../../shared/components/UI/ErrorCarga.jsx';
 
 const ESTADOS = [
   { valor: 'nueva', plural: 'Nuevas', singular: 'Nueva', color: 'text-info bg-info-suave' },
@@ -132,36 +134,19 @@ const AdminSolicitudes = () => {
 
   const visibles = (solicitudes || []).filter((s) => filtro === 'todas' || s.estado === filtro);
   const reemplazar = (nueva) => setSolicitudes((lista) => lista.map((s) => (s.id === nueva.id ? nueva : s)));
-  const pestanas = [...ESTADOS.map((e) => ({ valor: e.valor, texto: e.plural })), { valor: 'todas', texto: 'Todas' }];
+  const pestanas = [...ESTADOS.map((e) => ({ id: e.valor, texto: e.plural })), { id: 'todas', texto: 'Todas' }].map((p) => ({
+    ...p,
+    cuantos: solicitudes ? conteo[p.id] : undefined,
+  }));
 
   return (
     <div>
       <EncabezadoPagina titulo="Solicitudes" descripcion="Pedidos de instalación y mensajes que llegan desde el sitio." />
 
-      <div className="flex gap-1 overflow-x-auto border-b border-linea" role="tablist">
-        {pestanas.map((p) => (
-          <button
-            key={p.valor}
-            type="button"
-            role="tab"
-            aria-selected={filtro === p.valor}
-            onClick={() => setFiltro(p.valor)}
-            className={`shrink-0 px-3 py-2 text-sm border-b-2 -mb-px transition-colors ${
-              filtro === p.valor ? 'border-acento text-texto font-semibold' : 'border-transparent text-suave hover:text-texto'
-            }`}
-          >
-            {p.texto} <span className="text-tenue font-normal">{conteo[p.valor]}</span>
-          </button>
-        ))}
-      </div>
+      <Pestanas opciones={pestanas} activa={filtro} onCambiar={setFiltro} />
 
       <div className="mt-6 space-y-4">
-        {error && (
-          <div className="text-sm">
-            <p className="text-peligro">No se pudieron cargar las solicitudes.</p>
-            <Boton variante="secundario" tamano="sm" className="mt-3" onClick={cargar}>Reintentar</Boton>
-          </div>
-        )}
+        {error && <ErrorCarga mensaje="No se pudieron cargar las solicitudes." onReintentar={cargar} />}
         {!error && solicitudes === null &&
           [0, 1].map((i) => <div key={i} className="h-40 rounded-xl bg-superficie border border-linea animate-pulse" />)}
         {!error && solicitudes && visibles.length === 0 && (

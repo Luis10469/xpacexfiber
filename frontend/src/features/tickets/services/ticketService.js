@@ -1,92 +1,17 @@
-import api from "../../../shared/services/api.js";
+import api from '../../../shared/services/api.js';
 
-// ======================================
-// TICKETS
-// ======================================
+export const obtenerTickets = async (filtros = {}) => (await api.get('/tickets', { params: filtros })).data.tickets;
 
-export const obtenerTickets = async (filtros = {}) => {
-  const { data } = await api.get("/tickets", {
-    params: filtros,
-  });
+export const obtenerTicketPorId = async (id) => (await api.get(`/tickets/${id}`)).data.ticket;
 
-  return data.tickets;
-};
+export const crearTicket = async (datos) => (await api.post('/tickets', datos)).data;
 
-export const obtenerTicketPorId = async (id) => {
-  const { data } = await api.get(`/tickets/${id}`);
+export const actualizarTicket = async (id, datos) => (await api.put(`/tickets/${id}`, datos)).data;
 
-  return data.ticket;
-};
+export const obtenerMensajes = async (id) => (await api.get(`/tickets/${id}/mensajes`)).data.mensajes;
 
-export const crearTicket = async (datos) => {
-  const { data } = await api.post("/tickets", datos);
+export const enviarMensaje = async (id, mensaje) => (await api.post(`/tickets/${id}/mensajes`, { mensaje })).data;
 
-  return data;
-};
+export const obtenerHistorial = async (id) => (await api.get(`/tickets/${id}/historial`)).data.historial;
 
-export const actualizarTicket = async (id, datos) => {
-  const { data } = await api.put(`/tickets/${id}`, datos);
-
-  return data;
-};
-
-export const eliminarTicket = async (id) => {
-  const { data } = await api.delete(`/tickets/${id}`);
-
-  return data;
-};
-
-// ======================================
-// DASHBOARD
-// ======================================
-
-export const obtenerDashboard = async () => {
-  const { data } = await api.get("/tickets/dashboard");
-
-  return data.dashboard;
-};
-
-// ======================================
-// MENSAJES
-// ======================================
-
-export const obtenerMensajes = async (ticketId) => {
-  const { data } = await api.get(
-    `/tickets/${ticketId}/mensajes`
-  );
-
-  return data.mensajes;
-};
-
-export const enviarMensaje = async (ticketId, mensaje) => {
-  const { data } = await api.post(
-    `/tickets/${ticketId}/mensajes`,
-    {
-      mensaje,
-    }
-  );
-
-  return data;
-};
-
-// ======================================
-// HISTORIAL
-// ======================================
-
-export const obtenerHistorial = async (ticketId) => {
-  const { data } = await api.get(
-    `/tickets/${ticketId}/historial`
-  );
-
-  return data.historial;
-};
-
-// ======================================
-// TÉCNICOS
-// ======================================
-
-export const obtenerTecnicos = async () => {
-  const { data } = await api.get("/tickets/tecnicos");
-
-  return data.tecnicos;
-};
+export const obtenerTecnicos = async () => (await api.get('/tickets/tecnicos')).data.tecnicos;

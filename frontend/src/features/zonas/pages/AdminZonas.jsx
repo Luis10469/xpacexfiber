@@ -1,20 +1,17 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
-import { Pencil, Plus, Search } from 'lucide-react';
+import { Pencil, Plus } from 'lucide-react';
 import api from '../../../shared/services/api.js';
 import EncabezadoPagina from '../../../shared/components/UI/EncabezadoPagina.jsx';
 import Boton from '../../../shared/components/UI/Boton.jsx';
 import Campo from '../../../shared/components/UI/Campo.jsx';
 import Modal from '../../../shared/components/UI/Modal.jsx';
 import ConfirmModal from '../../../shared/components/Modals/ConfirmModal.jsx';
+import { normalizar } from '../../../shared/utils/texto.js';
+import Buscador from '../../../shared/components/UI/Buscador.jsx';
+import ErrorCarga from '../../../shared/components/UI/ErrorCarga.jsx';
 
 const vacio = { nombre: '', descripcion: '', estado: 'true' };
-
-const normalizar = (t) =>
-  (t || '')
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '');
 
 const Zonas = () => {
   const [zonas, setZonas] = useState(null);
@@ -101,26 +98,11 @@ const Zonas = () => {
         </Boton>
       </EncabezadoPagina>
 
-      {errorCarga && (
-        <div className="text-sm mb-6">
-          <p className="text-peligro">No se pudieron cargar las zonas.</p>
-          <Boton variante="secundario" tamano="sm" className="mt-3" onClick={cargar}>Reintentar</Boton>
-        </div>
-      )}
+      {errorCarga && <ErrorCarga mensaje="No se pudieron cargar las zonas." onReintentar={cargar} />}
 
       {zonas?.length > 0 && (
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
-          <label className="relative sm:w-80">
-            <span className="sr-only">Buscar zona</span>
-            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-tenue" />
-            <input
-              type="search"
-              value={busqueda}
-              onChange={(e) => setBusqueda(e.target.value)}
-              placeholder="Buscar barrio o sector"
-              className="w-full bg-superficie border border-linea rounded-lg pl-9 pr-3 py-2 text-sm placeholder:text-tenue focus:outline-none focus:border-acento"
-            />
-          </label>
+          <Buscador className="sm:w-80" etiqueta="Buscar zona" placeholder="Buscar barrio o sector" valor={busqueda} onCambiar={setBusqueda} />
           <p className="text-sm text-suave">
             {activas} con servicio · {zonas.length - activas} pausadas
           </p>

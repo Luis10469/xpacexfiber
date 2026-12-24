@@ -1,156 +1,62 @@
-import { useState } from "react";
-import { useNavigate, useParams, Link } from "react-router-dom";
-import api from "../../../shared/services/api.js";
-import toast from "react-hot-toast";
+import { useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import toast from 'react-hot-toast';
+import PaginaCuenta from '../components/PaginaCuenta.jsx';
+import CampoClave from '../../../shared/components/UI/CampoClave.jsx';
+import Boton from '../../../shared/components/UI/Boton.jsx';
+import api from '../../../shared/services/api.js';
 
 const ResetPassword = () => {
-
   const { token } = useParams();
-
   const navigate = useNavigate();
+  const [form, setForm] = useState({ nueva: '', repetida: '' });
+  const [errores, setErrores] = useState({});
+  const [enviando, setEnviando] = useState(false);
 
-  const [form, setForm] = useState({
-    contraseña: "",
-    confirmar: "",
-  });
+  const cambiar = (campo) => (e) => {
+    setForm((f) => ({ ...f, [campo]: e.target.value }));
+    if (errores[campo]) setErrores(({ [campo]: _, ...resto }) => resto);
+  };
 
-  const [loading, setLoading] = useState(false);
-
-  const handleSubmit = async (e) => {
-
+  const guardar = async (e) => {
     e.preventDefault();
+    const encontrados = {};
+    if (form.nueva.length < 8) encontrados.nueva = 'La contraseña debe tener al menos 8 caracteres.';
+    if (form.repetida !== form.nueva) encontrados.repetida = 'No coincide con la de arriba.';
+    setErrores(encontrados);
+    if (Object.keys(encontrados).length) return;
 
-    if (form.contraseña !== form.confirmar) {
-      return toast.error("Las contraseñas no coinciden.");
-    }
-
-    if (form.contraseña.length < 6) {
-      return toast.error(
-        "La contraseña debe tener mínimo 6 caracteres."
-      );
-    }
-
-    setLoading(true);
-
+    setEnviando(true);
     try {
-
-      const { data } = await api.post(
-        "/auth/reset-password",
-        {
-          token,
-          contraseña: form.contraseña,
-        }
-      );
-
-      toast.success(data.message);
-
-      setTimeout(() => {
-        navigate("/login");
-      }, 2000);
-
-    } catch (error) {
-
-      toast.error(
-        error.response?.data?.message ||
-        "No fue posible actualizar la contraseña."
-      );
-
-    } finally {
-
-      setLoading(false);
-
+      await api.post('/auth/reset-password', { token, contraseña: form.nueva });
+      toast.success('Contraseña cambiada. Ya puedes ingresar.');
+      navigate('/login', { replace: true });
+    } catch (err) {
+      const datos = err.response?.data;
+      if (datos?.campos?.contraseña) setErrores({ nueva: datos.campos.contraseña });
+      else toast.error(datos?.message || 'No pudimos cambiar la contraseña. Intenta de nuevo.');
+      setEnviando(false);
     }
-
   };
 
   return (
-    <div className="min-h-[80vh] flex items-center justify-center px-4">
-
-      <div className="max-w-md w-full bg-slate-800/10 backdrop-blur-md p-8 rounded-2xl border border-white/20 shadow-2xl">
-
-        <h2 className="text-3xl font-bold text-center text-white mb-2">
-          🔒 Nueva contraseña
-        </h2>
-
-        <p className="text-center text-gray-300 mb-8">
-          Escribe una nueva contraseña para tu cuenta.
-        </p>
-
-        <form
-          onSubmit={handleSubmit}
-          className="space-y-5"
-        >
-
-          <div>
-
-            <label className="block text-white font-semibold mb-2">
-              Nueva contraseña
-            </label>
-
-            <input
-              type="password"
-              value={form.contraseña}
-              onChange={(e) =>
-                setForm({
-                  ...form,
-                  contraseña: e.target.value,
-                })
-              }
-              required
-              className="w-full px-4 py-3 bg-slate-800/20 border-2 border-white/30 rounded-lg focus:outline-none focus:border-blue-400 text-white transition"
-            />
-
-          </div>
-
-          <div>
-
-            <label className="block text-white font-semibold mb-2">
-              Confirmar contraseña
-            </label>
-
-            <input
-              type="password"
-              value={form.confirmar}
-              onChange={(e) =>
-                setForm({
-                  ...form,
-                  confirmar: e.target.value,
-                })
-              }
-              required
-              className="w-full px-4 py-3 bg-slate-800/20 border-2 border-white/30 rounded-lg focus:outline-none focus:border-blue-400 text-white transition"
-            />
-
-          </div>
-
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-lg transition disabled:opacity-50"
-          >
-            {loading
-              ? "Actualizando..."
-              : "Actualizar contraseña"}
-          </button>
-
-        </form>
-
-        <div className="text-center mt-6">
-
-          <Link
-            to="/login"
-            className="text-blue-400 hover:underline"
-          >
-            ← Volver al inicio de sesión
-          </Link>
-
-        </div>
-
-      </div>
-
-    </div>
+    <PaginaCuenta
+      titulo="Nueva contraseña"
+      descripcion="Escríbela dos veces para confirmar."
+      pie={
+        <>
+          ¿El enlace ya no sirve?{' '}
+          <Link to="/forgot-password" className="text-acento font-semibold hover:text-acento-fuerte">Pide otro</Link>
+        </>
+      }
+    >
+      <form onSubmit={guardar} noValidate className="space-y-5">
+        <CampoClave etiqueta="Nueva contraseña" value={form.nueva} onChange={cambiar('nueva')} error={errores.nueva} ayuda="Mínimo 8 caracteres." autoComplete="new-password" />
+        <CampoClave etiqueta="Repítela" value={form.repetida} onChange={cambiar('repetida')} error={errores.repetida} autoComplete="new-password" />
+        <Boton type="submit" className="w-full" cargando={enviando} textoCargando="Guardando…">Cambiar contraseña</Boton>
+      </form>
+    </PaginaCuenta>
   );
-
 };
 
 export default ResetPassword;

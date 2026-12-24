@@ -2,12 +2,12 @@
   "name": "xpacexfiber",
   "version": "1.0.0",
   "private": true,
-  "description": "Herramientas de desarrollo del proyecto SpaceX Fiber",
+  "description": "Herramientas de desarrollo de SPEFIBER internet",
   "scripts": {
     "dev:backend": "npm --prefix backend run dev",
     "dev:frontend": "npm --prefix frontend run dev",
     "build": "npm --prefix frontend run build",
-    "test": "npm --prefix backend test",
+    "test": "npm --prefix backend test && npm --prefix frontend test",
     "check:architecture": "node scripts/check-architecture.mjs",
     "verify": "npm run check:architecture && npm test && npm run build"
   }

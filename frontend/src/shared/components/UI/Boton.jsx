@@ -13,13 +13,15 @@ const tamanos = {
 };
 
 /**
- * Botón de la app. Con `a` se vuelve enlace interno (react-router).
+ * Botón de la app. Con `a` se vuelve enlace interno (react-router) y con
+ * `href`, enlace a otro sitio, que se abre aparte.
  * `cargando` lo deshabilita y cambia el texto por `textoCargando`.
  */
 const Boton = ({
   variante = 'primario',
   tamano = 'md',
   a,
+  href,
   cargando = false,
   textoCargando,
   className = '',
@@ -35,6 +37,13 @@ const Boton = ({
       <Link to={a} className={clases} {...props}>
         {children}
       </Link>
+    );
+  }
+  if (href) {
+    return (
+      <a href={href} target="_blank" rel="noopener noreferrer" className={clases} {...props}>
+        {children}
+      </a>
     );
   }
   return (

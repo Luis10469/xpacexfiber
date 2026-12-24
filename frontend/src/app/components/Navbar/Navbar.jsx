@@ -4,6 +4,7 @@ import { Menu, X, Moon, Sun } from 'lucide-react';
 import { useAuth } from '../../../features/auth/context/AuthContext.jsx';
 import Marca from '../../../shared/components/Marca/Marca.jsx';
 import useTema from '../../../shared/hooks/useTema.js';
+import { panelDe } from '../../../shared/utils/rutas.js';
 
 const enlaces = [
   { to: '/planes', texto: 'Planes' },
@@ -30,7 +31,7 @@ const Navbar = () => {
   const { tema, alternar } = useTema();
   const [menuAbierto, setMenuAbierto] = useState(false);
   const cerrar = () => setMenuAbierto(false);
-  const panel = user?.rol === 'admin' ? '/admin' : '/cliente';
+  const panel = panelDe(user?.rol);
 
   return (
     <header className="sticky top-0 z-50 bg-fondo border-b border-linea">

@@ -1,13 +1,18 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ChevronRight, Plus, Search } from 'lucide-react';
+import { ChevronRight, Plus } from 'lucide-react';
 import api from '../../../shared/services/api.js';
 import EncabezadoPagina from '../../../shared/components/UI/EncabezadoPagina.jsx';
 import Estadistica from '../../../shared/components/UI/Estadistica.jsx';
 import Boton from '../../../shared/components/UI/Boton.jsx';
 import { fecha, pesos } from '../../../shared/utils/formato.js';
-import EstadoFactura, { estadoVisible } from '../components/EstadoFactura.jsx';
+import EstadoFactura from '../components/EstadoFactura.jsx';
+import { estadoVisible } from '../utils/facturas.js';
 import FacturaDetalle from '../components/FacturaDetalle.jsx';
 import NuevaFacturaModal from '../components/NuevaFacturaModal.jsx';
+import { normalizar } from '../../../shared/utils/texto.js';
+import Pestanas from '../../../shared/components/UI/Pestanas.jsx';
+import Buscador from '../../../shared/components/UI/Buscador.jsx';
+import ErrorCarga from '../../../shared/components/UI/ErrorCarga.jsx';
 
 const PESTANAS = [
   { id: 'pendiente', texto: 'Por pagar' },
@@ -16,13 +21,6 @@ const PESTANAS = [
   { id: 'anulada', texto: 'Anuladas' },
   { id: 'todas', texto: 'Todas' },
 ];
-
-const normalizar = (t) =>
-  (t || '')
-    .toString()
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '');
 
 const suma = (lista) => lista.reduce((total, f) => total + Number(f.monto || 0), 0);
 
@@ -97,42 +95,16 @@ const Facturacion = () => {
         </div>
       </div>
 
-      {errorCarga && (
-        <div className="text-sm mb-6">
-          <p className="text-peligro">No se pudieron cargar las facturas.</p>
-          <Boton variante="secundario" tamano="sm" className="mt-3" onClick={cargar}>Reintentar</Boton>
-        </div>
-      )}
+      {errorCarga && <ErrorCarga mensaje="No se pudieron cargar las facturas." onReintentar={cargar} />}
 
       {facturas?.length > 0 && (
         <>
-          <div className="flex gap-1 overflow-x-auto border-b border-linea mb-4" role="tablist">
-            {PESTANAS.map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                role="tab"
-                aria-selected={pestana === p.id}
-                onClick={() => setPestana(p.id)}
-                className={`px-3 py-2 text-sm whitespace-nowrap border-b-2 -mb-px transition-colors ${
-                  pestana === p.id ? 'border-acento text-texto font-semibold' : 'border-transparent text-suave hover:text-texto'
-                }`}
-              >
-                {p.texto} <span className="text-tenue font-normal">{porEstado[p.id].length}</span>
-              </button>
-            ))}
-          </div>
-          <label className="relative block sm:w-96 mb-4">
-            <span className="sr-only">Buscar factura</span>
-            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-tenue" />
-            <input
-              type="search"
-              value={busqueda}
-              onChange={(e) => setBusqueda(e.target.value)}
-              placeholder="Cliente, número o periodo"
-              className="w-full bg-superficie border border-linea rounded-lg pl-9 pr-3 py-2 text-sm placeholder:text-tenue focus:outline-none focus:border-acento"
-            />
-          </label>
+          <Pestanas
+            activa={pestana}
+            onCambiar={setPestana}
+            opciones={PESTANAS.map((p) => ({ ...p, cuantos: porEstado[p.id].length }))}
+          />
+          <Buscador etiqueta="Buscar factura" placeholder="Cliente, número o periodo" valor={busqueda} onCambiar={setBusqueda} />
         </>
       )}
 

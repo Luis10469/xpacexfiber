@@ -1,6 +1,7 @@
 export const ESTADOS_CLIENTE = {
   activo: { texto: 'Activo', clase: 'bg-exito-suave text-exito' },
   suspendido: { texto: 'Suspendido', clase: 'bg-aviso-suave text-aviso' },
+  'sin-plan': { texto: 'Sin plan', clase: 'bg-info-suave text-info' },
   cancelado: { texto: 'Cancelado', clase: 'bg-fondo text-tenue border border-linea' },
 };
 

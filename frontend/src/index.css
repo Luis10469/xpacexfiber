@@ -6,7 +6,8 @@
   box-sizing: border-box;
 }
 
-/* Paleta SPEFIBER. Claro: crema y verde. Oscuro: carbón cálido. */
+/* Paleta SPEFIBER. Claro: crema y verde. Oscuro: carbón cálido.
+   --grafica es el acento con más color, para que un relleno se distinga del gris. */
 :root {
   --fondo: #f5f1e8;
   --superficie: #ffffff;
@@ -25,6 +26,7 @@
   --peligro-suave: #f6e0db;
   --info: #2f5470;
   --info-suave: #e0e9f0;
+  --grafica: #1b7a57;
 }
 
 .dark {
@@ -45,13 +47,14 @@
   --peligro-suave: #3a211d;
   --info: #9cc0dd;
   --info-suave: #1e2a33;
+  --grafica: #3f9f78;
 }
 
 body {
   margin: 0;
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  background-color: #000000;
-  color: #ffffff;
+  background-color: var(--fondo);
+  color: var(--texto);
   overflow-x: hidden;
 }
 
