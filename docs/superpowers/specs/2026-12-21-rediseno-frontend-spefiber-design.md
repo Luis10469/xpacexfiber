@@ -212,11 +212,13 @@ Mientras llega la pasarela de pagos:
 
 - El cliente toca **Ya pagué** y, si quiere, escribe cómo pagó. La factura queda **Por confirmar**: deja de salir como
   deuda, pero no cuenta como cobrada hasta que la administración responda.
-- Se puede desde su cuenta o desde el enlace de la factura, sin ingresar. La foto del comprobante va por WhatsApp.
+- Solo se puede desde su cuenta. Lo corrigió el usuario el mismo día: el enlace se reenvía y lo haría cualquiera. El
+  enlace deja ver y descargar la factura e invita a ingresar; después de la clave se llega a esa factura.
+- La foto del comprobante va por WhatsApp, desde la cuenta o desde el enlace.
 - A cada administrador le llega un aviso. En Resumen sale cuántos pagos hay por confirmar y en Facturación tienen su
   pestaña, que se abre primero cuando hay alguno.
 - **Confirmar pago** la deja pagada. **No llegó el pago** la devuelve a por pagar, con un motivo opcional. En los dos
-  casos le llega el aviso al cliente; el motivo también queda en la factura, para quien solo usa el enlace.
+  casos le llega el aviso al cliente; el motivo también queda en la factura de su cuenta, no en el enlace.
 - **Deshacer el pago** la deja por pagar y sin el aviso anterior.
 - En Resumen, "facturas vencidas" ahora abre la pestaña de vencidas, y una factura que vence hoy ya no cuenta como vencida
   desde las 7 de la noche (el servidor usa otra hora).

@@ -86,12 +86,15 @@ cuenta a los 5 fallos no depende de la dirección y no se vio afectado.
 
 - **Avisar no es pagar.** El aviso no cambia el estado en la base: la factura sigue pendiente, no suma en Reportes y se ve
   por confirmar. Solo un administrador la deja pagada (`PUT /api/facturas/:numero/pago`).
-- **Quién puede avisar:** el dueño, con sesión, o quien tenga el enlace firmado. Abrir el enlace no avisa nada: hace falta
-  tocar el botón. Lo que escribió el cliente no se muestra en el enlace, porque se puede reenviar.
+- **Quién puede avisar:** solo el dueño, con su sesión. Al principio también se podía desde el enlace; el usuario lo hizo
+  quitar antes de publicarlo, porque el enlace se reenvía y lo haría cualquiera. Con el enlace se ve la factura y que hay
+  un pago por confirmar, pero no lo que escribió el cliente ni lo que se le respondió.
+- **Del enlace a la cuenta.** El enlace invita a ingresar y después se llega a esa factura. Solo se vuelve a páginas del
+  panel de ese rol, nunca a otra dirección; con una cuenta que no es la dueña, la factura no aparece.
 - **Sin repetidos.** Cada cambio exige en la misma instrucción SQL que la factura siga como se esperaba, así que dos avisos
   o dos respuestas a la vez no valen por dos. Con el aviso puesto no se puede avisar otra vez: nadie llena de avisos a la
   administración. Los avisos y el cambio van en una sola transacción.
-- **Pruebas:** servidor 274 de 274 y sitio 31 de 31. Con 16 daños a propósito, alguna prueba falló en cada uno. En PostgreSQL
+- **Pruebas:** servidor 270 de 270 y sitio 32 de 32. Con 26 daños a propósito, alguna prueba falló en cada uno. En PostgreSQL
   local, de 50 avisos a la vez quedó uno, y de 30 respuestas a la vez valió una.
 - **Riesgo que queda:** un cliente puede avisar un pago que no hizo. Por eso se confirma mirando la cuenta, no la nota.
 

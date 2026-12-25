@@ -4,11 +4,8 @@ import api from '../../../shared/services/api.js';
 import Boton from '../../../shared/components/UI/Boton.jsx';
 import Campo from '../../../shared/components/UI/Campo.jsx';
 
-/**
- * El cliente avisa que ya pagó. `ruta` es la de su factura: con sesión o por el
- * enlace. `onAvisado` trae la factura de nuevo; hasta que llegue, el botón espera.
- */
-const AvisarPago = ({ ruta, onAvisado, onVolver, className = '' }) => {
+/** El cliente avisa que ya pagó. `onAvisado` trae la factura de nuevo; hasta que llegue, el botón espera. */
+const AvisarPago = ({ numero, onAvisado, onVolver }) => {
   const [nota, setNota] = useState('');
   const [enviando, setEnviando] = useState(false);
   const titulo = useRef(null);
@@ -20,7 +17,7 @@ const AvisarPago = ({ ruta, onAvisado, onVolver, className = '' }) => {
     e.preventDefault();
     setEnviando(true);
     try {
-      const { data } = await api.post(ruta, { nota });
+      const { data } = await api.post(`/facturas/${numero}/pago`, { nota });
       toast.success(data.message);
       await onAvisado();
     } catch (err) {
@@ -32,7 +29,7 @@ const AvisarPago = ({ ruta, onAvisado, onVolver, className = '' }) => {
   };
 
   return (
-    <form onSubmit={enviar} className={className}>
+    <form onSubmit={enviar}>
       <h3 ref={titulo} tabIndex={-1} className="font-semibold focus:outline-none">Avisar que pagaste</h3>
       <p className="text-sm text-suave mt-1 mb-4">Revisamos que el pago haya llegado y te confirmamos.</p>
       <Campo

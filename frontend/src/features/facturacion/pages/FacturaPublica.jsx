@@ -1,11 +1,10 @@
 import { useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import { Download } from 'lucide-react';
 import Boton from '../../../shared/components/UI/Boton.jsx';
 import ErrorCarga from '../../../shared/components/UI/ErrorCarga.jsx';
 import useDatos from '../../../shared/hooks/useDatos.js';
 import { fecha, pesos } from '../../../shared/utils/formato.js';
-import AvisarPago from '../components/AvisarPago.jsx';
 import ComoPagar from '../components/ComoPagar.jsx';
 import ContactoPago from '../components/ContactoPago.jsx';
 import EstadoFactura from '../components/EstadoFactura.jsx';
@@ -48,9 +47,7 @@ const Esperando = () => {
 /** La factura que abre el enlace de WhatsApp o del correo, sin ingresar. */
 const FacturaPublica = () => {
   const { codigo } = useParams();
-  const ruta = `/facturas/publica/${encodeURIComponent(codigo)}`;
-  const { datos, error, recargar } = useDatos(ruta);
-  const [avisando, setAvisando] = useState(false);
+  const { datos, error, recargar } = useDatos(`/facturas/publica/${encodeURIComponent(codigo)}`);
   useSinBuscadores();
 
   const aviso = SIN_FACTURA[error?.response?.status];
@@ -98,24 +95,24 @@ const FacturaPublica = () => {
                 ))}
             </dl>
             {debe && empresa.formas_pago && <ComoPagar texto={empresa.formas_pago} />}
-            {avisando ? (
-              <AvisarPago
-                className="mt-6 pt-5 border-t border-linea"
-                ruta={`${ruta}/pago`}
-                onVolver={() => setAvisando(false)}
-                onAvisado={async () => {
-                  await recargar();
-                  setAvisando(false);
-                }}
-              />
-            ) : (
-              <div className="flex flex-wrap gap-3 mt-6">
-                {debe && <Boton onClick={() => setAvisando(true)}>Ya pagué</Boton>}
-                <ContactoPago factura={factura} empresa={empresa} variante={debe ? 'secundario' : 'primario'} />
-                <Boton variante={['pagada', 'anulada'].includes(factura.estado) ? 'primario' : 'secundario'} href={urlPdf(codigo)} target="_self">
-                  <Download size={16} /> Descargar PDF
-                </Boton>
-              </div>
+            <div className="flex flex-wrap gap-3 mt-6">
+              <Boton href={urlPdf(codigo)} target="_self">
+                <Download size={16} /> Descargar PDF
+              </Boton>
+              <ContactoPago factura={factura} empresa={empresa} variante="secundario" />
+            </div>
+            {debe && (
+              <p className="text-sm text-suave mt-5">
+                ¿Ya la pagaste?{' '}
+                <Link
+                  to="/login"
+                  state={{ volver: `/cliente/facturas?buscar=${factura.numero}` }}
+                  className="font-semibold text-acento hover:text-acento-fuerte"
+                >
+                  Ingresa a tu cuenta
+                </Link>{' '}
+                y avísanos.
+              </p>
             )}
           </div>
         </>

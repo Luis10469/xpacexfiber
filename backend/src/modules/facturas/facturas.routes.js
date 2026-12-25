@@ -11,7 +11,6 @@ import {
   getFacturaPublica,
   getPdfPublico,
   avisarPagoFactura,
-  avisarPagoPublico,
   responderPagoFactura,
 } from "./facturas.controller.js";
 
@@ -65,12 +64,6 @@ router.get(
   getPdfPublico
 );
 
-router.post(
-  "/publica/:codigo/pago",
-  limiteFacturaPublica,
-  avisarPagoPublico
-);
-
 // ======================================
 // ENVIAR O DESCARGAR (ADMIN O DUEÑO)
 // ======================================
@@ -89,7 +82,7 @@ router.post(
 );
 
 // ======================================
-// PAGO: LO AVISA EL CLIENTE Y LO RESPONDE EL ADMIN
+// PAGO: LO AVISA EL CLIENTE CON SU SESIÓN (EL ENLACE LO PUEDE TENER CUALQUIERA) Y LO RESPONDE EL ADMIN
 // ======================================
 
 router.post(

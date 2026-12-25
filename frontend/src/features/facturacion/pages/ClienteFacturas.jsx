@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { ChevronRight } from 'lucide-react';
 import useDatos from '../../../shared/hooks/useDatos.js';
 import useAlVolver from '../../../shared/hooks/useAlVolver.js';
@@ -31,7 +32,9 @@ const fechaClave = (f) => {
 const ClienteFacturas = () => {
   const { datos, error, recargar } = useDatos('/facturas/mias');
   const [pestana, setPestana] = useState('todas');
-  const [busqueda, setBusqueda] = useState('');
+  // Quien viene del enlace de una factura la encuentra ya buscada.
+  const [parametros] = useSearchParams();
+  const [busqueda, setBusqueda] = useState(parametros.get('buscar') || '');
   const [abierta, setAbierta] = useState(null);
   useAlVolver(recargar);
 

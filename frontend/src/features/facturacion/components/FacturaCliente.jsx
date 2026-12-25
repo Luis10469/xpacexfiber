@@ -46,7 +46,7 @@ const FacturaCliente = ({ factura, onCerrar, onCambio }) => {
       </div>
       {avisando ? (
         <AvisarPago
-          ruta={`/facturas/${factura.numero}/pago`}
+          numero={factura.numero}
           onVolver={() => setAvisando(false)}
           onAvisado={async () => {
             await onCambio();

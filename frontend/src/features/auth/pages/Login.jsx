@@ -7,7 +7,7 @@ import Campo from '../../../shared/components/UI/Campo.jsx';
 import CampoClave from '../../../shared/components/UI/CampoClave.jsx';
 import Boton from '../../../shared/components/UI/Boton.jsx';
 import api from '../../../shared/services/api.js';
-import { panelDe } from '../../../shared/utils/rutas.js';
+import { alIngresar } from '../../../shared/utils/rutas.js';
 
 const Login = () => {
   const { state } = useLocation();
@@ -15,8 +15,8 @@ const Login = () => {
   const [enviando, setEnviando] = useState(false);
   const { user, login } = useAuth();
 
-  // Con la sesión abierta (o recién iniciada) se pasa al panel de su rol.
-  if (user) return <Navigate to={panelDe(user.rol)} replace />;
+  // Con la sesión abierta (o recién iniciada) se pasa a lo que venía a ver o al panel de su rol.
+  if (user) return <Navigate to={alIngresar(user.rol, state?.volver)} replace />;
 
   const entrar = async (e) => {
     e.preventDefault();

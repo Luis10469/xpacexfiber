@@ -23,22 +23,24 @@ export const mensajeAlCliente = (factura, enlace) => conEnlace(`Hola, ${factura.
 export const mensajeParaCompartir = (factura, enlace) => conEnlace('Mi', factura, enlace);
 
 /**
- * Lo que el cliente le escribe a la empresa sobre el pago: el comprobante, si ya
- * avisó que pagó; o cómo se paga, si no está a la vista. `ticket` es lo mismo para
- * quien no usa WhatsApp; el comprobante no lo tiene porque ahí no van fotos.
+ * Lo que el cliente le escribe a la empresa sobre el pago: el comprobante, o cómo
+ * se paga si no está a la vista. En su cuenta (`conSesion`) primero avisa que pagó;
+ * desde el enlace no puede, y manda el comprobante de una vez. `ticket` es lo mismo
+ * para quien no usa WhatsApp; el comprobante no lo tiene porque ahí no van fotos.
  */
-export const contactoDePago = (factura, { whatsapp, formas_pago: formas }) => {
+export const contactoDePago = (factura, { whatsapp, formas_pago: formas }, conSesion) => {
   const cual = `la factura ${factura.numero}`;
   const valor = pesos(factura.monto);
-  if (estadoVisible(factura) === 'por_confirmar' && whatsapp) {
-    return { boton: 'Enviar el comprobante', mensaje: `Hola, ya pagué ${cual} por ${valor}. Aquí va el comprobante.` };
-  }
-  if (seDebe(factura) && !formas) {
+  const debe = seDebe(factura);
+  if (debe && !formas) {
     return {
       boton: 'Preguntar cómo pagar',
       mensaje: `Hola, quiero pagar ${cual} por ${valor}. ¿Cómo la pago?`,
       ticket: { asunto: `Quiero pagar ${cual}`, categoria: 'Facturación', descripcion: '¿Cómo la pago?' },
     };
+  }
+  if (whatsapp && (estadoVisible(factura) === 'por_confirmar' || (debe && !conSesion))) {
+    return { boton: 'Enviar el comprobante', mensaje: `Hola, ya pagué ${cual} por ${valor}. Aquí va el comprobante.` };
   }
   return null;
 };

@@ -8,7 +8,7 @@ import { contactoDePago } from '../utils/mensajesFactura.js';
  * su número; si no, por Soporte, que solo está para quien ingresó (`conSesion`).
  */
 const ContactoPago = ({ factura, empresa, conSesion = false, variante }) => {
-  const contacto = contactoDePago(factura, empresa);
+  const contacto = contactoDePago(factura, empresa, conSesion);
   if (!contacto) return null;
   if (empresa.whatsapp) {
     return (

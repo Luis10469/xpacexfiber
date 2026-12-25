@@ -172,16 +172,16 @@ const facturaDelEnlace = async (codigo) => {
   return factura;
 };
 
-/** Lo que ve quien abre el enlace. No lleva correo, teléfono, dirección ni la nota del pago: el enlace se puede reenviar. */
+/** Lo que ve quien abre el enlace. No lleva correo, teléfono, dirección ni lo que se escribió sobre el pago: se puede reenviar. */
 export const obtenerFacturaPublica = async (codigo) => {
   const {
     numero, cliente_nombre, codigo_contrato, concepto, periodo, monto, fecha_emision, fecha_vencimiento, estado,
-    pago_avisado_en, pago_rechazo
+    pago_avisado_en
   } = await facturaDelEnlace(codigo);
   return {
     factura: {
       numero, cliente_nombre, codigo_contrato, concepto, periodo, monto, fecha_emision, fecha_vencimiento, estado,
-      pago_avisado_en, pago_rechazo
+      pago_avisado_en
     },
     empresa: await obtenerEmpresa()
   };
@@ -211,12 +211,13 @@ const NADA_QUE_AVISAR = {
 };
 
 /** El aviso no la da por pagada: queda por confirmar hasta que un administrador responda. */
-const registrarAviso = async (nota, factura) => {
+export const avisarPago = async (numero, usuario, loQueEscribio) => {
+  const nota = textoCorto(loQueEscribio, "La nota");
+  const factura = await obtenerFactura(numero, usuario);
   const motivo = NADA_QUE_AVISAR[estadoVisible(factura)];
   if (motivo) {
     throw new AppError(409, motivo);
   }
-  const { numero, cliente_nombre, monto } = factura;
   await repository.enTransaccion(async (q) => {
     const [avisada] = await repository.avisarPago(numero, nota, q);
     if (!avisada) {
@@ -224,17 +225,11 @@ const registrarAviso = async (nota, factura) => {
     }
     await repository.notificarAdministradores(
       "Pago por confirmar",
-      `${cliente_nombre} avisó que pagó la factura ${numero} por ${pesos(monto)}.${nota ? ` Dice: ${nota}` : ""}`,
+      `${factura.cliente_nombre} avisó que pagó la factura ${numero} por ${pesos(factura.monto)}.${nota ? ` Dice: ${nota}` : ""}`,
       q
     );
   });
 };
-
-export const avisarPago = async (numero, usuario, nota) =>
-  registrarAviso(textoCorto(nota, "La nota"), await obtenerFactura(numero, usuario));
-
-export const avisarPagoDelEnlace = async (codigo, nota) =>
-  registrarAviso(textoCorto(nota, "La nota"), await facturaDelEnlace(codigo));
 
 /** La respuesta del administrador a un pago avisado: llegó o no llegó. */
 export const responderPago = async (numero, { recibido, motivo }) => {

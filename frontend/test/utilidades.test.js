@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { panelDe } from '../src/shared/utils/rutas.js';
+import { alIngresar, panelDe } from '../src/shared/utils/rutas.js';
 import { hoyISO, mesCorto, sumarDias } from '../src/shared/utils/fechas.js';
 import { buscarFacturas, deuda, estadoVisible, porConfirmar } from '../src/features/facturacion/utils/facturas.js';
 import { aMbps, mbpsDelPlan, mediana, textoMbps } from '../src/features/servicio/utils/velocidad.js';
@@ -22,6 +22,15 @@ test('cada rol entra a su propio panel', () => {
 test('un rol desconocido va al inicio del sitio, no a un panel ajeno', () => {
   assert.equal(panelDe('otro'), '/');
   assert.equal(panelDe(undefined), '/');
+});
+
+test('al ingresar se llega a la página que pedía la sesión, solo si es del panel de su rol', () => {
+  const factura = '/cliente/facturas?buscar=FAC-01080';
+  assert.equal(alIngresar('cliente', factura), factura);
+  assert.equal(alIngresar('admin', factura), '/admin');
+  assert.equal(alIngresar('cliente', undefined), '/cliente');
+  for (const ajena of ['https://otro.example/cliente/', '//otro.example', '/clientes-falsos', '/admin']) assert.equal(alIngresar('cliente', ajena), '/cliente');
+  assert.equal(alIngresar('otro', '//otro.example'), '/');
 });
 
 const ayer = sumarDias(hoyISO(), -1);
@@ -193,23 +202,28 @@ test('el mensaje no cobra lo que ya se pagó ni inventa fechas', () => {
   assert.equal(dice({ fecha_vencimiento: null, periodo: null }), 'Hola, Ana. Tu factura FAC-01080 de SPEFIBER es de $ 80.000.');
 });
 
-test('al cliente se le ofrece preguntar cómo pagar si no está a la vista, y mandar el comprobante cuando ya avisó', () => {
+test('sobre el pago se escribe para preguntar cómo se hace o para mandar el comprobante', () => {
   const whatsapp = '573001234567';
+  const empresa = { whatsapp, formas_pago: 'Nequi' };
   const yaAviso = { ...enviada, pago_avisado_en: '2026-12-05T15:00:00Z' };
 
-  const pregunta = contactoDePago(enviada, { whatsapp, formas_pago: null });
+  const pregunta = contactoDePago(enviada, { whatsapp, formas_pago: null }, true);
   assert.equal(pregunta.boton, 'Preguntar cómo pagar');
   assert.equal(conEspacios(pregunta.mensaje), 'Hola, quiero pagar la factura FAC-01080 por $ 80.000. ¿Cómo la pago?');
   assert.equal(pregunta.ticket.asunto, 'Quiero pagar la factura FAC-01080');
   assert.equal(pregunta.ticket.categoria, 'Facturación');
-  assert.equal(contactoDePago(enviada, { whatsapp, formas_pago: 'Nequi' }), null, 'ya se ve cómo pagar');
 
-  const comprobante = contactoDePago(yaAviso, { whatsapp, formas_pago: null });
+  const comprobante = contactoDePago(yaAviso, { whatsapp, formas_pago: null }, true);
   assert.equal(comprobante.boton, 'Enviar el comprobante');
   assert.equal(conEspacios(comprobante.mensaje), 'Hola, ya pagué la factura FAC-01080 por $ 80.000. Aquí va el comprobante.');
   assert.equal(comprobante.ticket, undefined, 'por un ticket no se puede mandar la foto');
 
-  for (const estado of ['pagada', 'anulada']) assert.equal(contactoDePago({ ...enviada, estado }, { whatsapp }), null);
+  // En su cuenta primero avisa; desde el enlace no puede, así que manda el comprobante de una vez.
+  assert.equal(contactoDePago(enviada, empresa, true), null);
+  assert.deepEqual(contactoDePago(enviada, empresa, false), comprobante);
+  assert.equal(contactoDePago(enviada, { formas_pago: 'Nequi' }, false), null, 'sin WhatsApp no hay a dónde mandarlo');
+
+  for (const estado of ['pagada', 'anulada']) for (const conSesion of [true, false]) assert.equal(contactoDePago({ ...enviada, estado }, empresa, conSesion), null);
 });
 
 test('una factura se encuentra por su número, completo o por partes, como lo escriban', () => {

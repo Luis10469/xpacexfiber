@@ -1,7 +1,7 @@
 import {
   crearFactura, obtenerFacturas, obtenerFactura, actualizarEstadoFactura, obtenerMisFacturas,
   prepararEnvio, enviarPorCorreo, obtenerFacturaPublica, obtenerPdf,
-  avisarPago, avisarPagoDelEnlace, responderPago
+  avisarPago, responderPago
 } from "./facturas.service.js";
 import { responderError } from '../../errors/responderError.js';
 export const createFactura = async (req, res) => {
@@ -94,19 +94,10 @@ export const getPdfPublico = async (req, res) => {
     return responderError(res, error);
   }
 };
-const PAGO_AVISADO = "Aviso enviado. Te decimos cuando confirmemos el pago.";
 export const avisarPagoFactura = async (req, res) => {
   try {
     await avisarPago(req.params.numero, req.user, req.body.nota);
-    res.json({ ok: true, message: PAGO_AVISADO });
-  } catch (error) {
-    return responderError(res, error);
-  }
-};
-export const avisarPagoPublico = async (req, res) => {
-  try {
-    await avisarPagoDelEnlace(req.params.codigo, req.body.nota);
-    res.json({ ok: true, message: PAGO_AVISADO });
+    res.json({ ok: true, message: "Aviso enviado. Te decimos cuando confirmemos el pago." });
   } catch (error) {
     return responderError(res, error);
   }
