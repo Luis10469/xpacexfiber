@@ -6,7 +6,7 @@ import express from 'express';
 // Prueba aislada del límite de intentos de autenticación (sin base ni correo).
 process.env.AUTH_RATE_LIMIT_MAX = '3';
 process.env.RATE_LIMIT_MAX = '3';
-const { crearLimiteAuth, limiteEscritura } = await import('../src/middleware/rateLimit.js');
+const { crearLimiteAuth, limiteCorreoFactura, limiteEscritura } = await import('../src/middleware/rateLimit.js');
 
 /** Levanta una app mínima, hace las peticiones en orden y devuelve sus estados. */
 const estadosDe = async (preparar, cabeceras) => {
@@ -60,4 +60,12 @@ test('los mensajes se limitan por cuenta, no por IP', async () => {
     app.post('/', (req, res, next) => { req.user = { id: req.headers.cuenta }; next(); }, limiteEscritura, (req, res) => res.sendStatus(201));
   }, ['1', '1', '1', '1', '2'].map((cuenta) => ({ cuenta })));
   assert.deepEqual(estados, [201, 201, 201, 429, 201]);
+});
+
+test('un cliente se manda pocas facturas por correo; el administrador puede mandar las del mes', async () => {
+  const cuentas = [...Array(6).fill(['7', 'cliente']), ['8', 'cliente'], ...Array(6).fill(['1', 'admin'])];
+  const estados = await estadosDe((app) => {
+    app.post('/', (req, res, next) => { req.user = { id: req.headers.cuenta, rol: req.headers.rol }; next(); }, limiteCorreoFactura, (req, res) => res.sendStatus(200));
+  }, cuentas.map(([cuenta, rol]) => ({ cuenta, rol })));
+  assert.deepEqual(estados, [200, 200, 200, 200, 200, 429, 200, ...Array(6).fill(200)]);
 });

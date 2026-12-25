@@ -5,6 +5,7 @@ import 'dotenv/config';
 import crypto from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import pg from 'pg';
+import { crearNumeroFactura } from '../src/utils/numeroFactura.js';
 
 const url = process.env.DATABASE_URL || '';
 const host = (() => {
@@ -118,8 +119,8 @@ try {
         [cl.id, plan.id, plan.precio, periodo, `Internet ${c.plan}`, iso(emision), iso(vence), estado]
       );
       await cliente.query(
-        "UPDATE facturas SET numero = 'FAC-' || LPAD(id::text, GREATEST(5, LENGTH(id::text)), '0') WHERE id = $1",
-        [f.id]
+        'UPDATE facturas SET numero = $2 WHERE id = $1',
+        [f.id, crearNumeroFactura()]
       );
       facturasNuevas += 1;
     }

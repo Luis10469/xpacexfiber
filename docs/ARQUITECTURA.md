@@ -54,7 +54,7 @@ Los errores de negocio explícitos se representan con `errors/AppError.js`. Los 
 | `dashboard` | `/api/dashboard` | Contadores administrativos |
 | `loginLogs` | `/api/login-logs` | Registro y consulta de accesos |
 | `tickets` | `/api/tickets` | Tickets, mensajes, historial y retención |
-| `facturas` | `/api/facturas` | Publicación, consulta y estado de facturas |
+| `facturas` | `/api/facturas` | Publicación, consulta, estado, PDF, envío por correo y enlace público de facturas |
 | `noticias` | `/api/noticias` | Publicación y notificaciones por destinatario |
 | `reportes` | `/api/reportes` | Indicadores y series para gráficas |
 

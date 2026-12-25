@@ -185,3 +185,23 @@ mías, el usuario puede corregirlas:**
   de la marca no distinguía bien las barras.
 - **Mi perfil** es la misma pantalla para los tres roles. Cambiar la contraseña cierra las demás sesiones.
 - Revisión de seguridad de toda la app: `docs/Seguridad_Revision_2026-12-24.md`.
+
+## Facturas: descargar, enviar, buscar y número al azar (agregado el 24 dic, pedido del usuario)
+
+- Cada factura se puede **descargar** en PDF (una hoja), mandar por **WhatsApp** o por **correo**. Al publicar una,
+  se abre con esos botones. Nada se envía solo.
+- Por WhatsApp va un enlace, porque una página no puede adjuntar archivos. Abre solo esa factura, sin ingresar,
+  durante 90 días (`/factura/:codigo`).
+- El correo va siempre a la cuenta del cliente, con el PDF adjunto. Mientras los correos no estén configurados, el
+  botón sale gris para la administración y no le sale al cliente; se activa solo.
+- **Número:** `FAC-` y 5 cifras al azar, como FAC-01080, para que no diga cuántas facturas hay. Es único: la base no
+  acepta repetidos y, si sale uno usado, se prueba con otro (con más cifras cuando los cortos estén muy ocupados).
+  La API ya no le da al cliente el consecutivo interno.
+- **Buscar:** por el número, completo o una parte, en Facturación y en las facturas del cliente. Al buscar se mira en
+  todas, no solo en la pestaña abierta.
+- En Configuración, "Datos para las facturas": nombre o razón social, NIT, dirección y cómo pagar. Lo que falte no sale.
+- El pie de página queda solo en el inicio.
+- Las cifras de las tarjetas se achican lo justo en celular: con millones se salían.
+
+Decisiones mías, el usuario puede corregirlas: 90 días de enlace; una factura anulada solo se descarga; el PDF no
+reemplaza la factura electrónica de la DIAN.

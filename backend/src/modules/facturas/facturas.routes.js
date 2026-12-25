@@ -3,13 +3,18 @@ import { Router } from "express";
 import {
   createFactura,
   getFacturas,
-  getFacturaById,
+  getFactura,
   updateEstadoFactura,
   getMisFacturas,
+  compartirFactura,
+  enviarFacturaPorCorreo,
+  getFacturaPublica,
+  getPdfPublico,
 } from "./facturas.controller.js";
 
 import { verifyToken } from "../../middleware/auth.js";
 import { checkRole } from "../../middleware/roles.js";
+import { limiteCorreoFactura, limiteFacturaPublica } from "../../middleware/rateLimit.js";
 
 const router = Router();
 
@@ -42,24 +47,57 @@ router.get(
 );
 
 // ======================================
+// ENLACE DE UNA FACTURA (SIN SESIÓN: EL CÓDIGO VA FIRMADO)
+// ======================================
+
+router.get(
+  "/publica/:codigo",
+  limiteFacturaPublica,
+  getFacturaPublica
+);
+
+router.get(
+  "/publica/:codigo/pdf",
+  limiteFacturaPublica,
+  getPdfPublico
+);
+
+// ======================================
+// ENVIAR O DESCARGAR (ADMIN O DUEÑO)
+// ======================================
+
+router.get(
+  "/:numero/compartir",
+  verifyToken,
+  compartirFactura
+);
+
+router.post(
+  "/:numero/correo",
+  verifyToken,
+  limiteCorreoFactura,
+  enviarFacturaPorCorreo
+);
+
+// ======================================
 // ACTUALIZAR ESTADO (ADMIN)
 // ======================================
 
 router.put(
-  "/:id/estado",
+  "/:numero/estado",
   verifyToken,
   checkRole("admin"),
   updateEstadoFactura
 );
 
 // ======================================
-// FACTURA POR ID (ADMIN O DUEÑO)
+// UNA FACTURA (ADMIN O DUEÑO)
 // ======================================
 
 router.get(
-  "/:id",
+  "/:numero",
   verifyToken,
-  getFacturaById
+  getFactura
 );
 
 export default router;

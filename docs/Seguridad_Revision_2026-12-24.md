@@ -68,6 +68,20 @@ cuenta a los 5 fallos no depende de la dirección y no se vio afectado.
 - **Comprobado en producción** el mismo día: los intentos de un mismo equipo bajan de uno en uno (9, 8, 7) y una
   dirección inventada no da intentos nuevos.
 
+### 2.5 Agregado después: facturas con enlace y número al azar
+
+- **Enlace público** (`/api/facturas/publica/:codigo` y su PDF). El código lleva el número, la fecha de vencimiento y una
+  firma HMAC-SHA256 de 128 bits hecha con `JWT_SECRET`: cambiar cualquier parte lo anula. Dura 90 días. Quien tenga el
+  enlace ve esa factura, así que se trata como el papel: lleva nombre, contrato y valor, y en el PDF también la
+  dirección; nunca el correo ni el teléfono del cliente. Límite: 300 aperturas cada 15 minutos por IP.
+- **Número al azar** (`FAC-` y 5 cifras). El consecutivo decía cuántas facturas había. Que se pueda adivinar un número no
+  abre nada: con sesión, la factura de otra persona responde 404, igual que una que no existe, y sin sesión hace falta
+  la firma.
+- **Correo:** solo sale a la cuenta del cliente, 5 por hora por cliente. Si falla, se dice.
+- **Pruebas:** servidor 255 de 255 y sitio 29 de 29. Con 10 daños a propósito (aceptar firmas falsas, no mirar el
+  dueño, número consecutivo…), alguna prueba falló en cada uno. En PostgreSQL local, 40 facturas publicadas a la vez que
+  pedían el mismo número quedaron con 40 distintos.
+
 ## 3. Compatibilidad y riesgos
 
 - **Al publicar, todos deben ingresar otra vez**, y los enlaces de recuperación ya enviados dejan de servir: los
@@ -98,13 +112,14 @@ pruebas automáticas o leyendo el código y la configuración anteriores. Las pr
 - La API pide sesión en las rutas privadas, rechaza otros sitios, los JSON dañados y los envíos enormes, y ya no dice
   cuántos clientes tiene cada plan.
 - El sitio responde con `X-Frame-Options`, `Referrer-Policy` y `Permissions-Policy`, y pasó a `spefiber.com`.
+- El primer ingreso real (24 dic, 7:44 p. m.) quedó en Ingresos con la dirección de la persona, no con la de un
+  intermediario.
 - **No se ha probado allá** lo que exige una cuenta (paneles, permisos, tickets) ni el envío de correos.
 
 ## 5. Queda pendiente
 
 - **Correos:** el plan gratis de Render bloquea el puerto de Gmail, así que no salen los de bienvenida ni los de
   recuperar contraseña, aunque la página diga que se enviaron. Cómo resolverlo: `DEPLOY.md`, «Correos en el plan gratis».
-- Confirmar en Ingresos, con el primer ingreso real, que sale la dirección de la persona.
 - El `.env` viejo sigue en el historial público. Sus claves no son las que usa hoy la copia local. Falta
   confirmar que producción tampoco las use y que la clave de correo anterior esté eliminada en la cuenta que la creó.
 - **Decisiones del negocio:** los mensajes de los tickets se borran a los 7 días, también en tickets abiertos; el

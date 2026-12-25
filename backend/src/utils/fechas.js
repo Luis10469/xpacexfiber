@@ -5,3 +5,8 @@ export const esFechaISO = (texto) => {
   const fecha = new Date(`${texto}T00:00:00Z`);
   return !Number.isNaN(fecha.getTime()) && fecha.toISOString().slice(0, 10) === texto;
 };
+
+const diaColombia = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota' });
+
+/** Hoy en Colombia como AAAA-MM-DD; el servidor trabaja en hora universal, cinco horas adelante. */
+export const hoyEnColombia = (ahora = new Date()) => diaColombia.format(ahora);

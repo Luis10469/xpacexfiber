@@ -1,10 +1,11 @@
-import { MessageCircle } from 'lucide-react';
 import Modal from '../../../shared/components/UI/Modal.jsx';
 import Boton from '../../../shared/components/UI/Boton.jsx';
 import useDatos from '../../../shared/hooks/useDatos.js';
 import { fecha, pesos } from '../../../shared/utils/formato.js';
-import { enlaceWhatsapp } from '../../../shared/utils/whatsapp.js';
 import { estadoVisible } from '../utils/facturas.js';
+import AccionesFactura from './AccionesFactura.jsx';
+import AvisarPago from './AvisarPago.jsx';
+import ComoPagar from './ComoPagar.jsx';
 import EstadoFactura from './EstadoFactura.jsx';
 
 const Dato = ({ etiqueta, children }) => (
@@ -14,37 +15,21 @@ const Dato = ({ etiqueta, children }) => (
   </div>
 );
 
-/** Lleva a preguntar cómo pagar: por WhatsApp si la empresa puso su número; si no, por Soporte. */
-const PreguntarPago = ({ factura }) => {
-  const { datos, cargando } = useDatos('/configuracion');
-  if (cargando) return null;
-  const asunto = `Quiero pagar la factura ${factura.numero || ''}`.trim();
-  const mensaje = `Hola, ${asunto.charAt(0).toLowerCase()}${asunto.slice(1)} por ${pesos(factura.monto)}. ¿Cómo la pago?`;
-  return datos?.whatsapp ? (
-    <Boton href={enlaceWhatsapp(datos.whatsapp, mensaje)}>
-      <MessageCircle size={16} /> Preguntar cómo pagar
-    </Boton>
-  ) : (
-    <Boton a="/cliente/tickets" state={{ nuevo: { asunto, categoria: 'Facturación', descripcion: '¿Cómo la pago?' } }}>
-      Preguntar cómo pagar
-    </Boton>
-  );
-};
-
-/** Detalle de una factura para el cliente: solo lectura. */
+/** Detalle de una factura para el cliente: verla, saber cómo pagarla, descargarla y enviarla. */
 const FacturaCliente = ({ factura, onCerrar }) => {
-  if (!factura) return null;
+  const { datos, cargando } = useDatos('/configuracion');
+  const empresa = datos || {};
   const debe = ['pendiente', 'vencida'].includes(estadoVisible(factura));
   return (
     <Modal
       abierto
       onCerrar={onCerrar}
-      titulo={`Factura ${factura.numero || ''}`}
+      titulo={`Factura ${factura.numero}`}
       descripcion={factura.concepto}
       pie={
         <>
           <Boton variante="secundario" onClick={onCerrar}>Cerrar</Boton>
-          {debe && <PreguntarPago factura={factura} />}
+          {debe && !cargando && <AvisarPago factura={factura} empresa={empresa} conSesion />}
         </>
       }
     >
@@ -58,6 +43,8 @@ const FacturaCliente = ({ factura, onCerrar }) => {
         <Dato etiqueta="Emitida">{fecha(factura.fecha_emision)}</Dato>
         <Dato etiqueta="Vence">{fecha(factura.fecha_vencimiento)}</Dato>
       </dl>
+      {debe && empresa.formas_pago && <ComoPagar texto={empresa.formas_pago} />}
+      <AccionesFactura factura={factura} />
     </Modal>
   );
 };

@@ -35,7 +35,7 @@ Este documento explica cómo publicar WiFiConnect (SpaceX Fiber) usando:
    | `PORT` | `4000` (Render igual expone su propio puerto público) |
    | `NODE_ENV` | `production` |
    | `DATABASE_URL` | cadena *pooled* de Neon (`postgresql://...-pooler.../neondb?sslmode=require`) |
-   | `JWT_SECRET` | igual que en `.env` local, o uno nuevo para producción |
+   | `JWT_SECRET` | igual que en `.env` local, o uno nuevo para producción. Cambiarla cierra las sesiones y anula los enlaces de facturas ya enviados |
    | `JWT_EXPIRES_IN` | `2h` |
    | `MAIL_HOST` / `MAIL_PORT` / `MAIL_USER` / `MAIL_PASS` / `MAIL_FROM` | servidor de correo; ver «Correos en el plan gratis» |
    | `RATE_LIMIT_WINDOW` / `RATE_LIMIT_MAX` | `15` / `100` (tickets y mensajes por cuenta) |
@@ -47,7 +47,8 @@ Este documento explica cómo publicar WiFiConnect (SpaceX Fiber) usando:
    25, 465 y 587, así que Gmail no funciona desde ahí. Con Resend sí, sin cambiar código: verificar
    `spefiber.com` en Resend y poner `MAIL_HOST=smtp.resend.com`, `MAIL_PORT=2587`, `MAIL_USER=resend`,
    `MAIL_PASS` con la llave de Resend y `MAIL_FROM=SPEFIBER <no-responder@spefiber.com>`. En un plan pago
-   de Render, Gmail por el 587 funciona tal como está.
+   de Render, Gmail por el 587 funciona tal como está. El servidor prueba el correo al encender y cada 5 minutos si
+   falla: el botón **Correo** de las facturas se activa solo.
 
 4. **Base de datos en Neon (PostgreSQL)**:
    - En Neon, crear un proyecto y copiar la cadena de conexión **pooled**
@@ -160,7 +161,7 @@ política ni implica que se haya realizado un despliegue.
 - [ ] En **Ingresos** sale la IP real de quien entra. Si sale la misma para todos,
       o una de Render o Cloudflare, ajustar `TRUST_PROXY`: con el valor
       equivocado, todos comparten un solo límite de intentos
-- [ ] WhatsApp de la empresa guardado en **Configuración**
+- [ ] WhatsApp de la empresa y datos para las facturas (nombre, NIT, cómo pagar) guardados en **Configuración**
 
 ## Cambios de base de datos (migraciones)
 

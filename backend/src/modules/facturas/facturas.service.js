@@ -1,7 +1,27 @@
 import { AppError } from '../../errors/AppError.js';
 import * as repository from './facturas.repository.js';
+import { crearPdfFactura, nombrePdf } from './facturas.pdf.js';
+import { obtener as obtenerEmpresa } from '../configuracion/configuracion.service.js';
+import { obtenerUrlFrontend } from '../../config/frontend.js';
+import { correoDisponible, sendMail } from '../../config/mail.js';
+import facturaTemplate from '../../templates/facturas/facturaTemplate.js';
+import { codigoDeFactura, leerCodigoDeFactura } from '../../utils/enlaceFactura.js';
 import { esFechaISO } from '../../utils/fechas.js';
+import { crearNumeroFactura } from '../../utils/numeroFactura.js';
 const ESTADOS_VALIDOS = ["pendiente", "pagada", "vencida", "anulada"];
+
+// Cifras del número en cada intento: solo crece cuando los cortos ya están muy ocupados.
+const CIFRAS_POR_INTENTO = [5, 5, 5, 6, 6, 7, 8];
+
+/** La base no acepta números repetidos: si el que salió al azar ya existe, se prueba con otro. */
+const insertarConNumero = async (datos, q) => {
+  for (const cifras of CIFRAS_POR_INTENTO) {
+    const [factura] = await repository.insertar({ ...datos, numero: crearNumeroFactura(cifras) }, q);
+    if (factura) return factura;
+  }
+  throw new AppError(500, "No se pudo crear la factura.");
+};
+
 export const crearFactura = async (adminId, datos) => {
   const {
     cliente_id,
@@ -50,22 +70,23 @@ export const crearFactura = async (adminId, datos) => {
       throw new AppError(409, `Ya existe la factura ${duplicadas[0].numero} para este cliente durante ${periodoLimpio}.`);
     }
   }
-  // Insertar, numerar y avisar al cliente van juntos: si algo falla, no
-  // queda una factura sin número ni un aviso de una factura que no existe.
+  // Crearla y avisar al cliente van juntos: si algo falla, no queda una
+  // factura sin aviso ni un aviso de una factura que no existe.
   const factura = await repository.enTransaccion(async (q) => {
-    const insertados = await repository.insertar(
-      clienteId, plan_id || null, montoNumerico, fecha_emision, fecha_vencimiento || null,
-      periodoLimpio || null, conceptoLimpio || null, estado, q
-    );
-    const facturaId = insertados[0]?.id;
-    if (!facturaId) {
-      throw new AppError(500, "No se pudo crear la factura.");
-    }
-    const [numerada] = await repository.asignarNumero(facturaId, q);
+    const nueva = await insertarConNumero({
+      clienteId,
+      planId: plan_id || null,
+      monto: montoNumerico,
+      emision: fecha_emision,
+      vencimiento: fecha_vencimiento || null,
+      periodo: periodoLimpio || null,
+      concepto: conceptoLimpio || null,
+      estado
+    }, q);
     const montoFormateado = montoNumerico.toLocaleString("es-CO");
     const periodoTexto = periodoLimpio ? ` correspondiente a ${periodoLimpio}` : "";
-    await repository.notificarPublicacion(cliente, numerada, periodoTexto, montoFormateado, q);
-    return numerada;
+    await repository.notificarPublicacion(cliente, nueva, periodoTexto, montoFormateado, q);
+    return nueva;
   });
   return {
     factura,
@@ -76,21 +97,86 @@ export const crearFactura = async (adminId, datos) => {
   };
 };
 export const obtenerFacturas = (filtros = {}) => repository.obtenerFacturas(filtros);
-export const obtenerFacturaPorId = async (id, usuario) => {
-  const rows = await repository.buscarPorIdVisible(id, usuario);
+export const obtenerFactura = async (numero, usuario) => {
+  const rows = await repository.buscarVisible(numero, usuario);
   if (!rows.length) {
     throw new AppError(404, "Factura no encontrada.");
   }
   return rows[0];
 };
-export const actualizarEstadoFactura = async (id, nuevoEstado) => {
+export const actualizarEstadoFactura = async (numero, nuevoEstado) => {
   if (!ESTADOS_VALIDOS.includes(nuevoEstado)) {
     throw new AppError(400, "El estado de la factura no es válido.");
   }
-  const actualizadas = await repository.actualizarEstado(nuevoEstado, id);
+  const actualizadas = await repository.actualizarEstado(nuevoEstado, numero);
   if (!actualizadas.length) {
     throw new AppError(404, "Factura no encontrada.");
   }
   return actualizadas[0];
 };
 export const obtenerMisFacturas = (usuario, filtros = {}) => repository.obtenerMisFacturas(usuario, filtros);
+
+const enlaceDe = (codigo) => `${obtenerUrlFrontend()}/factura/${codigo}`;
+
+/** Lo que hace falta para descargar o enviar una factura: su enlace, a qué celular y si el correo funciona. */
+export const prepararEnvio = async (numero, usuario) => {
+  const factura = await obtenerFactura(numero, usuario);
+  const codigo = codigoDeFactura(factura.numero);
+  return {
+    codigo,
+    enlace: enlaceDe(codigo),
+    telefono: repository.puedeGestionarFacturas(usuario) ? factura.cliente_telefono : null,
+    correo_disponible: correoDisponible()
+  };
+};
+
+/** Va siempre al correo de la cuenta: nadie elige a quién le llega. */
+export const enviarPorCorreo = async (numero, usuario) => {
+  const factura = await obtenerFactura(numero, usuario);
+  if (factura.estado === "anulada") {
+    throw new AppError(409, "Esta factura está anulada. No hay nada que enviar.");
+  }
+  const empresa = await obtenerEmpresa();
+  const enviado = await sendMail({
+    to: factura.cliente_correo,
+    subject: `Tu factura ${factura.numero} de SPEFIBER`,
+    html: facturaTemplate({ factura, empresa, link: enlaceDe(codigoDeFactura(factura.numero)) }),
+    attachments: [{
+      filename: nombrePdf(factura),
+      content: await crearPdfFactura(factura, empresa),
+      contentType: "application/pdf"
+    }]
+  });
+  if (!enviado) {
+    throw new AppError(502, "El correo no salió. Inténtalo de nuevo o envíala por WhatsApp.");
+  }
+  return factura.cliente_correo;
+};
+
+const facturaDelEnlace = async (codigo) => {
+  const leido = leerCodigoDeFactura(codigo);
+  if (leido?.vencido) {
+    throw new AppError(410, "Este enlace ya venció.");
+  }
+  const [factura] = leido ? await repository.buscarPorNumero(leido.numero) : [];
+  if (!factura) {
+    throw new AppError(404, "Este enlace no es válido.");
+  }
+  return factura;
+};
+
+/** Lo que ve quien abre el enlace. No lleva correo, teléfono ni dirección: el enlace se puede reenviar. */
+export const obtenerFacturaPublica = async (codigo) => {
+  const {
+    numero, cliente_nombre, codigo_contrato, concepto, periodo, monto, fecha_emision, fecha_vencimiento, estado
+  } = await facturaDelEnlace(codigo);
+  return {
+    factura: { numero, cliente_nombre, codigo_contrato, concepto, periodo, monto, fecha_emision, fecha_vencimiento, estado },
+    empresa: await obtenerEmpresa()
+  };
+};
+
+export const obtenerPdf = async (codigo) => {
+  const factura = await facturaDelEnlace(codigo);
+  return { nombre: nombrePdf(factura), contenido: await crearPdfFactura(factura, await obtenerEmpresa()) };
+};

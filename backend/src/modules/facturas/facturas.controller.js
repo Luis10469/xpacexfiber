@@ -1,4 +1,7 @@
-import { crearFactura, obtenerFacturas, obtenerFacturaPorId, actualizarEstadoFactura, obtenerMisFacturas } from "./facturas.service.js";
+import {
+  crearFactura, obtenerFacturas, obtenerFactura, actualizarEstadoFactura, obtenerMisFacturas,
+  prepararEnvio, enviarPorCorreo, obtenerFacturaPublica, obtenerPdf
+} from "./facturas.service.js";
 import { responderError } from '../../errors/responderError.js';
 export const createFactura = async (req, res) => {
   try {
@@ -23,9 +26,9 @@ export const getFacturas = async (req, res) => {
     return responderError(res, error);
   }
 };
-export const getFacturaById = async (req, res) => {
+export const getFactura = async (req, res) => {
   try {
-    const factura = await obtenerFacturaPorId(req.params.id, req.user);
+    const factura = await obtenerFactura(req.params.numero, req.user);
     res.json({
       ok: true,
       factura
@@ -36,7 +39,7 @@ export const getFacturaById = async (req, res) => {
 };
 export const updateEstadoFactura = async (req, res) => {
   try {
-    const factura = await actualizarEstadoFactura(req.params.id, req.body.estado);
+    const factura = await actualizarEstadoFactura(req.params.numero, req.body.estado);
     res.json({
       ok: true,
       message: "Estado actualizado correctamente",
@@ -53,6 +56,39 @@ export const getMisFacturas = async (req, res) => {
       ok: true,
       facturas
     });
+  } catch (error) {
+    return responderError(res, error);
+  }
+};
+export const compartirFactura = async (req, res) => {
+  try {
+    res.json({ ok: true, ...(await prepararEnvio(req.params.numero, req.user)) });
+  } catch (error) {
+    return responderError(res, error);
+  }
+};
+export const enviarFacturaPorCorreo = async (req, res) => {
+  try {
+    const correo = await enviarPorCorreo(req.params.numero, req.user);
+    res.json({
+      ok: true,
+      message: `Factura enviada a ${correo}`
+    });
+  } catch (error) {
+    return responderError(res, error);
+  }
+};
+export const getFacturaPublica = async (req, res) => {
+  try {
+    res.json({ ok: true, ...(await obtenerFacturaPublica(req.params.codigo)) });
+  } catch (error) {
+    return responderError(res, error);
+  }
+};
+export const getPdfPublico = async (req, res) => {
+  try {
+    const { nombre, contenido } = await obtenerPdf(req.params.codigo);
+    res.attachment(nombre).send(contenido);
   } catch (error) {
     return responderError(res, error);
   }

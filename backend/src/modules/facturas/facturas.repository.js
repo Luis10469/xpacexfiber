@@ -1,6 +1,6 @@
 import { query, transaccion } from '../../config/db.js';
 
-// Ejecuta fn(q) en una transacción; insertar, asignarNumero y notificarPublicacion aceptan `q`.
+// Ejecuta fn(q) en una transacción; insertar y notificarPublicacion aceptan `q`.
 export const enTransaccion = (fn) => transaccion(fn);
 
 export const obtenerFacturas = async (filtros = {}) => {
@@ -52,6 +52,7 @@ export const obtenerFacturas = async (filtros = {}) => {
   return await query(sql, params);
 };
 
+// Sin el id: es consecutivo y le diría al cliente cuántas facturas hay.
 export const obtenerMisFacturas = async (usuario, filtros = {}) => {
   const {
     estado
@@ -59,7 +60,6 @@ export const obtenerMisFacturas = async (usuario, filtros = {}) => {
   const params = [usuario.id];
   let sql = `
     SELECT
-      f.id,
       f.numero,
       f.monto,
       f.periodo,
@@ -87,14 +87,9 @@ export const filtroPropietarioFactura = (usuario, params) => {
   return ` AND c.usuario_id = @param${params.length - 1}`;
 };
 
-export const buscarPorIdVisible = async (id, usuario) => {
-  const params = [id];
-  const visibilidad = filtroPropietarioFactura(usuario, params);
-  const rows = await query(`
+const DETALLE = `
     SELECT
-      f.id,
       f.numero,
-      f.cliente_id,
       f.monto,
       f.periodo,
       f.concepto,
@@ -104,6 +99,7 @@ export const buscarPorIdVisible = async (id, usuario) => {
       f.created_at,
       u.nombre AS cliente_nombre,
       u.correo AS cliente_correo,
+      u.telefono AS cliente_telefono,
       c.direccion AS cliente_direccion,
       c.codigo_contrato,
       p.nombre AS plan_nombre
@@ -111,11 +107,17 @@ export const buscarPorIdVisible = async (id, usuario) => {
     INNER JOIN clientes c ON c.id = f.cliente_id
     INNER JOIN usuarios u ON u.id = c.usuario_id
     LEFT JOIN planes p ON p.id = c.plan_id
-    WHERE f.id = @param0
-    ${visibilidad}
-    `, params);
-  return rows;
+    WHERE f.numero = @param0
+`;
+
+export const buscarVisible = (numero, usuario) => {
+  const params = [numero];
+  const visibilidad = filtroPropietarioFactura(usuario, params);
+  return query(DETALLE + visibilidad, params);
 };
+
+/** Sin mirar de quién es: solo para enlaces firmados, que ya dicen qué factura abren. */
+export const buscarPorNumero = (numero) => query(DETALLE, [numero]);
 
 export const buscarCliente = clienteId => {
   return query(`
@@ -134,10 +136,12 @@ export const buscarDuplicadas = (clienteId, periodo) => {
   return query(`SELECT id, numero FROM facturas WHERE cliente_id = @param0 AND periodo = @param1`, [clienteId, periodo]);
 };
 
-export const insertar = (clienteId, plan_id, montoNumerico, fecha_emision, fecha_vencimiento, periodo, concepto, estado, q = query) => {
+/** Devuelve la factura creada, o nada si ese número ya lo tiene otra. */
+export const insertar = ({ numero, clienteId, planId, monto, emision, vencimiento, periodo, concepto, estado }, q = query) => {
   return q(`
     INSERT INTO facturas
     (
+      numero,
       cliente_id,
       plan_id,
       monto,
@@ -156,19 +160,12 @@ export const insertar = (clienteId, plan_id, montoNumerico, fecha_emision, fecha
       @param4,
       @param5,
       @param6,
-      @param7
+      @param7,
+      @param8
     )
-    RETURNING id
-    `, [clienteId, plan_id || null, montoNumerico, fecha_emision, fecha_vencimiento || null, periodo || null, concepto || null, estado]);
-};
-
-export const asignarNumero = (facturaId, q = query) => {
-  return q(`
-    UPDATE facturas
-    SET numero = 'FAC-' || LPAD(id::text, GREATEST(5, LENGTH(id::text)), '0')
-    WHERE id = @param0
+    ON CONFLICT (numero) DO NOTHING
     RETURNING *
-    `, [facturaId]);
+    `, [numero, clienteId, planId, monto, emision, vencimiento, periodo, concepto, estado]);
 };
 
 export const notificarPublicacion = (cliente, factura, periodoTexto, montoFormateado, q = query) => {
@@ -190,13 +187,13 @@ export const notificarPublicacion = (cliente, factura, periodoTexto, montoFormat
     `, [cliente.usuario_id, "Nueva factura disponible", `Tu factura ${factura.numero}${periodoTexto} ya está disponible por $${montoFormateado}.`]);
 };
 
-export const actualizarEstado = (nuevoEstado, id) => {
+export const actualizarEstado = (nuevoEstado, numero) => {
   return query(`
     UPDATE facturas
     SET
       estado = @param0,
       updated_at = NOW()
-    WHERE id = @param1
+    WHERE numero = @param1
     RETURNING *
-    `, [nuevoEstado, id]);
+    `, [nuevoEstado, numero]);
 };

@@ -6,10 +6,9 @@ import Estadistica from '../../../shared/components/UI/Estadistica.jsx';
 import Boton from '../../../shared/components/UI/Boton.jsx';
 import { fecha, pesos } from '../../../shared/utils/formato.js';
 import EstadoFactura from '../components/EstadoFactura.jsx';
-import { estadoVisible } from '../utils/facturas.js';
+import { buscarFacturas, estadoVisible } from '../utils/facturas.js';
 import FacturaDetalle from '../components/FacturaDetalle.jsx';
 import NuevaFacturaModal from '../components/NuevaFacturaModal.jsx';
-import { normalizar } from '../../../shared/utils/texto.js';
 import Pestanas from '../../../shared/components/UI/Pestanas.jsx';
 import Buscador from '../../../shared/components/UI/Buscador.jsx';
 import ErrorCarga from '../../../shared/components/UI/ErrorCarga.jsx';
@@ -48,19 +47,28 @@ const Facturacion = () => {
     return grupos;
   }, [facturas]);
 
-  const visibles = useMemo(() => {
-    if (!facturas) return null;
-    const q = normalizar(busqueda.trim());
-    return porEstado[pestana].filter(
-      (f) => !q || normalizar(`${f.numero} ${f.cliente_nombre} ${f.cliente_correo} ${f.periodo} ${f.codigo_contrato}`).includes(q)
-    );
-  }, [facturas, porEstado, pestana, busqueda]);
+  const visibles = useMemo(
+    () => (facturas ? buscarFacturas(porEstado[pestana], busqueda) : null),
+    [facturas, porEstado, pestana, busqueda]
+  );
+
+  // Quien busca un número no sabe si ya está pagada o vencida: se busca en todas.
+  const buscar = (texto) => {
+    setBusqueda(texto);
+    if (texto.trim()) setPestana('todas');
+  };
 
   const cargando = !facturas && !errorCarga;
 
   const alCambiar = () => {
     setSeleccionada(null);
+    cargar();
+  };
+
+  // Queda abierta para enviarla o descargarla de una vez.
+  const alPublicar = (nueva) => {
     setCreando(false);
+    setSeleccionada(nueva);
     cargar();
   };
 
@@ -104,7 +112,7 @@ const Facturacion = () => {
             onCambiar={setPestana}
             opciones={PESTANAS.map((p) => ({ ...p, cuantos: porEstado[p.id].length }))}
           />
-          <Buscador etiqueta="Buscar factura" placeholder="Cliente, número o periodo" valor={busqueda} onCambiar={setBusqueda} />
+          <Buscador etiqueta="Buscar factura" placeholder="Número, cliente o periodo" valor={busqueda} onCambiar={buscar} />
         </>
       )}
 
@@ -135,7 +143,7 @@ const Facturacion = () => {
           </div>
           <ul className="divide-y divide-linea">
             {visibles.map((f) => (
-              <li key={f.id}>
+              <li key={f.numero}>
                 <button
                   type="button"
                   onClick={() => setSeleccionada(f)}
@@ -160,7 +168,7 @@ const Facturacion = () => {
       )}
 
       <FacturaDetalle factura={seleccionada} onCerrar={() => setSeleccionada(null)} onCambio={alCambiar} />
-      <NuevaFacturaModal abierto={creando} onCerrar={() => setCreando(false)} onCreada={alCambiar} />
+      <NuevaFacturaModal abierto={creando} onCerrar={() => setCreando(false)} onCreada={alPublicar} />
     </div>
   );
 };

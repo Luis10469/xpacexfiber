@@ -5,11 +5,12 @@ import Modal from '../../../shared/components/UI/Modal.jsx';
 import Boton from '../../../shared/components/UI/Boton.jsx';
 import ConfirmModal from '../../../shared/components/Modals/ConfirmModal.jsx';
 import { fecha, fechaConHora, pesos } from '../../../shared/utils/formato.js';
+import AccionesFactura from './AccionesFactura.jsx';
 import EstadoFactura from './EstadoFactura.jsx';
 import { estadoVisible } from '../utils/facturas.js';
 
-const Dato = ({ etiqueta, children }) => (
-  <div>
+const Dato = ({ etiqueta, className, children }) => (
+  <div className={className}>
     <dt className="text-sm text-suave">{etiqueta}</dt>
     <dd className="mt-0.5">{children}</dd>
   </div>
@@ -41,7 +42,7 @@ const FacturaDetalle = ({ factura, onCerrar, onCambio }) => {
   const cambiarEstado = async (nuevo) => {
     setGuardando(true);
     try {
-      await api.put(`/facturas/${factura.id}/estado`, { estado: nuevo });
+      await api.put(`/facturas/${factura.numero}/estado`, { estado: nuevo });
       toast.success(
         nuevo === 'pagada' ? 'Pago registrado' : nuevo === 'anulada' ? 'Factura anulada' : 'Factura por pagar de nuevo'
       );
@@ -79,7 +80,7 @@ const FacturaDetalle = ({ factura, onCerrar, onCambio }) => {
       <Modal
         abierto={!confirmar}
         onCerrar={onCerrar}
-        titulo={`Factura ${factura.numero || 'sin número'}`}
+        titulo={`Factura ${factura.numero}`}
         descripcion={factura.cliente_nombre}
         pie={acciones}
       >
@@ -94,11 +95,12 @@ const FacturaDetalle = ({ factura, onCerrar, onCambio }) => {
           <Dato etiqueta="Vence">
             {factura.fecha_vencimiento ? fecha(factura.fecha_vencimiento) : <span className="text-tenue">Sin fecha</span>}
           </Dato>
-          <Dato etiqueta="Correo del cliente">
+          <Dato etiqueta="Correo del cliente" className="col-span-2 sm:col-span-1">
             <span className="break-all">{factura.cliente_correo}</span>
           </Dato>
           <Dato etiqueta="Contrato">{factura.codigo_contrato || <span className="text-tenue">Sin número</span>}</Dato>
         </dl>
+        <AccionesFactura factura={factura} esEquipo />
         {factura.created_at && <p className="text-xs text-tenue mt-6">Publicada el {fechaConHora(factura.created_at)}</p>}
       </Modal>
 

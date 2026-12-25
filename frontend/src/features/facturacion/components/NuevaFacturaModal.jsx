@@ -26,7 +26,7 @@ const formularioVacio = () => {
   };
 };
 
-/** Publica una factura: el cliente la ve en su panel y le llega un aviso. */
+/** Publica una factura: el cliente la ve en su panel y le llega un aviso. `onCreada` la recibe para enviarla. */
 const NuevaFacturaModal = ({ abierto, onCerrar, onCreada }) => {
   const [clientes, setClientes] = useState(null);
   const [busqueda, setBusqueda] = useState('');
@@ -96,7 +96,12 @@ const NuevaFacturaModal = ({ abierto, onCerrar, onCreada }) => {
       });
       toast.success(`Factura ${data.factura.numero} publicada. ${data.cliente.nombre} ya la puede ver.`);
       setDuplicada(null);
-      onCreada();
+      onCreada({
+        ...data.factura,
+        cliente_nombre: data.cliente.nombre,
+        cliente_correo: data.cliente.correo,
+        codigo_contrato: form.cliente.codigo_contrato,
+      });
     } catch (err) {
       if (err.response?.status === 409) {
         setDuplicada(err.response.data.message);

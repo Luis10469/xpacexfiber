@@ -16,7 +16,7 @@ mock.module(new URL('../src/config/db.js', import.meta.url).href, {
   namedExports: { query: sinBase, transaccion: sinBase },
 });
 mock.module(new URL('../src/config/mail.js', import.meta.url).href, {
-  namedExports: { sendMail: sinBase },
+  namedExports: { sendMail: sinBase, correoDisponible: () => false },
 });
 
 const { default: app } = await import('../src/app.js');

@@ -6,11 +6,12 @@ import EncabezadoPagina from '../../../shared/components/UI/EncabezadoPagina.jsx
 import ErrorCarga from '../../../shared/components/UI/ErrorCarga.jsx';
 import Estadistica from '../../../shared/components/UI/Estadistica.jsx';
 import Pestanas from '../../../shared/components/UI/Pestanas.jsx';
+import Buscador from '../../../shared/components/UI/Buscador.jsx';
 import { fecha, pesos } from '../../../shared/utils/formato.js';
 import { plural } from '../../../shared/utils/texto.js';
 import EstadoFactura from '../components/EstadoFactura.jsx';
 import FacturaCliente from '../components/FacturaCliente.jsx';
-import { deuda, estadoVisible } from '../utils/facturas.js';
+import { buscarFacturas, deuda, estadoVisible } from '../utils/facturas.js';
 
 const VACIO = {
   deuda: 'Estás al día: no tienes facturas por pagar.',
@@ -29,6 +30,7 @@ const fechaClave = (f) => {
 const ClienteFacturas = () => {
   const { datos, error, recargar } = useDatos('/facturas/mias');
   const [pestana, setPestana] = useState('todas');
+  const [busqueda, setBusqueda] = useState('');
   const [abierta, setAbierta] = useState(null);
   useAlVolver(recargar);
 
@@ -43,6 +45,13 @@ const ClienteFacturas = () => {
     [facturas, debe]
   );
   const cargando = !facturas && !error;
+  const visibles = buscarFacturas(grupos[pestana], busqueda);
+
+  // Quien busca un número no sabe si ya la pagó: se busca en todas.
+  const buscar = (texto) => {
+    setBusqueda(texto);
+    if (texto.trim()) setPestana('todas');
+  };
 
   return (
     <div>
@@ -68,7 +77,7 @@ const ClienteFacturas = () => {
             cargando={cargando}
             etiqueta={debe.vencidas ? 'Venció' : 'Próximo vencimiento'}
             valor={debe.primera?.fecha_vencimiento ? fecha(debe.primera.fecha_vencimiento) : 'Ninguno'}
-            detalle={debe.primera ? `Factura ${debe.primera.numero || debe.primera.periodo || ''}` : undefined}
+            detalle={debe.primera ? `Factura ${debe.primera.numero}` : undefined}
           />
         </div>
       )}
@@ -93,12 +102,13 @@ const ClienteFacturas = () => {
               { id: 'pagadas', texto: 'Pagadas', cuantos: grupos.pagadas.length },
             ]}
           />
-          {grupos[pestana].length === 0 ? (
-            <p className="text-suave py-8 text-center">{VACIO[pestana]}</p>
+          <Buscador etiqueta="Buscar factura" placeholder="Número de factura o periodo" valor={busqueda} onCambiar={buscar} />
+          {visibles.length === 0 ? (
+            <p className="text-suave py-8 text-center">{busqueda ? `Ninguna factura coincide con "${busqueda}".` : VACIO[pestana]}</p>
           ) : (
             <ul className="bg-superficie border border-linea rounded-xl divide-y divide-linea overflow-hidden">
-              {grupos[pestana].map((f) => (
-                <li key={f.id}>
+              {visibles.map((f) => (
+                <li key={f.numero}>
                   <button
                     type="button"
                     onClick={() => setAbierta(f)}
@@ -121,7 +131,7 @@ const ClienteFacturas = () => {
         </>
       )}
 
-      <FacturaCliente factura={abierta} onCerrar={() => setAbierta(null)} />
+      {abierta && <FacturaCliente factura={abierta} onCerrar={() => setAbierta(null)} />}
     </div>
   );
 };

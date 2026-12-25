@@ -20,6 +20,7 @@ import MiPerfil from '../features/usuarios/pages/MiPerfil.jsx';
 import ClienteResumen from '../features/servicio/pages/ClienteResumen.jsx';
 import MiServicio from '../features/servicio/pages/ClienteMiServicio.jsx';
 import MisFacturas from '../features/facturacion/pages/ClienteFacturas.jsx';
+import FacturaPublica from '../features/facturacion/pages/FacturaPublica.jsx';
 import ClienteTickets from '../features/tickets/pages/ClienteTickets.jsx';
 
 import TecnicoTickets from '../features/tickets/pages/TecnicoTickets.jsx';
@@ -61,6 +62,7 @@ const App = () => (
         <Route path="/registro" element={<Registro />} />
         <Route path="/forgot-password" element={<ForgotPassword />} />
         <Route path="/reset-password/:token" element={<ResetPassword />} />
+        <Route path="/factura/:codigo" element={<FacturaPublica />} />
         <Route path="*" element={<NoEncontrada />} />
       </Route>
 

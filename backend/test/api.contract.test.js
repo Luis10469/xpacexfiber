@@ -21,6 +21,7 @@ const sesiones = new Map();
 const claves = new Map(); // id -> contraseña cifrada; sin entrada vale CLAVE_SESION
 const CLAVE_SESION = 'clave-cifrada-de-la-sesion-de-prueba';
 let correos = [];
+let correoFunciona = true;
 const consultaSimulada = async (sql, params = []) => {
       if (/^SELECT id, rol, correo\b.* FROM usuarios WHERE id = @param0 AND estado = TRUE/.test(sql)) {
         const rol = sesiones.get(params[0]);
@@ -51,16 +52,20 @@ mock.module(new URL('../src/config/db.js', import.meta.url).href, {
   },
 });
 mock.module(new URL('../src/config/mail.js', import.meta.url).href, {
-  namedExports: { sendMail: async (correo) => { correos.push(correo); return true; } },
+  namedExports: {
+    sendMail: async (correo) => { correos.push(correo); return correoFunciona; },
+    correoDisponible: () => correoFunciona,
+  },
 });
 
 const { default: app } = await import('../src/app.js');
 const { firmarSesion } = await import('../src/utils/sesion.js');
+const { codigoDeFactura } = await import('../src/utils/enlaceFactura.js');
 const server = app.listen(0, '127.0.0.1');
 await once(server, 'listening');
 const baseURL = `http://127.0.0.1:${server.address().port}`;
 after(() => new Promise((resolve) => server.close(resolve)));
-beforeEach(() => { respuestas = []; consultas = []; inesperadas = 0; correos = []; sesiones.clear(); claves.clear(); });
+beforeEach(() => { respuestas = []; consultas = []; inesperadas = 0; correos = []; correoFunciona = true; sesiones.clear(); claves.clear(); });
 afterEach(() => {
   assert.equal(inesperadas, 0, 'No deben ejecutarse consultas fuera del escenario de prueba');
   assert.equal(respuestas.length, 0, 'Deben consumirse las respuestas SQL esperadas');
@@ -163,6 +168,8 @@ test('las facturas de un cliente se filtran por el usuario autenticado', async (
   assert.equal(resultado.status, 200);
   assert.match(consultas[0].sql, /c\.usuario_id\s*=\s*@param0/);
   assert.deepEqual(consultas[0].params, [71]);
+  // El consecutivo interno diría cuántas facturas hay.
+  assert.doesNotMatch(consultas[0].sql, /\bf\.id,/);
 });
 
 test('un cliente no puede publicar facturas', async () => {
@@ -586,7 +593,7 @@ test('publicar una factura inserta, numera y avisa dentro de una sola transacci�
   respuestas = [
     [{ cliente_id: 8, usuario_id: 71, nombre: 'Ana', correo: 'ana@ejemplo.test' }], // cliente
     [], // sin duplicadas
-    [], [{ id: 40 }], [{ id: 40, numero: 'FAC-00040' }], [], [], // BEGIN, INSERT, UPDATE, aviso, COMMIT
+    [], [{ id: 40, numero: 'FAC-01080' }], [], [], // BEGIN, INSERT, aviso, COMMIT
   ];
   const r = await request('/api/facturas', {
     rol: 'admin', method: 'POST',
@@ -594,14 +601,41 @@ test('publicar una factura inserta, numera y avisa dentro de una sola transacci�
   });
   assert.equal(r.status, 201);
   const primeras = consultas.map((c) => c.sql.trim().split(/\s+/)[0].toUpperCase());
-  assert.deepEqual(primeras, ['SELECT', 'SELECT', 'BEGIN', 'INSERT', 'UPDATE', 'INSERT', 'COMMIT']);
+  assert.deepEqual(primeras, ['SELECT', 'SELECT', 'BEGIN', 'INSERT', 'INSERT', 'COMMIT']);
+  assert.match(consultas[3].params[0], /^FAC-\d{5}$/);
+  assert.match(consultas[4].params[2], /FAC-01080/);
+});
+
+test('si el número al azar ya lo tiene otra factura, se prueba con otro y luego con más cifras', async () => {
+  const repetido = [];
+  respuestas = [
+    [{ cliente_id: 8, usuario_id: 71, nombre: 'Ana', correo: 'ana@ejemplo.test' }], [], // cliente, BEGIN
+    repetido, repetido, repetido, [{ id: 41, numero: 'FAC-201080' }], [], [], // cuatro INSERT, aviso, COMMIT
+  ];
+  const r = await request('/api/facturas', { rol: 'admin', method: 'POST', body: { cliente_id: 8, monto: 80000, fecha_emision: '2026-12-01' } });
+  assert.equal(r.status, 201);
+  assert.equal(r.body.factura.numero, 'FAC-201080');
+  const intentos = consultas.filter(({ sql }) => /INSERT INTO facturas/.test(sql));
+  for (const { sql } of intentos) assert.match(sql, /ON CONFLICT \(numero\) DO NOTHING/);
+  const numeros = intentos.map(({ params }) => params[0]);
+  assert.equal(new Set(numeros).size, 4);
+  assert.deepEqual(numeros.map((n) => n.length - 'FAC-'.length), [5, 5, 5, 6]);
+});
+
+test('si no se consigue un número libre, no se publica nada y se dice', async () => {
+  respuestas = [[{ cliente_id: 8, usuario_id: 71, nombre: 'Ana', correo: 'ana@ejemplo.test' }], ...Array.from({ length: 9 }, () => [])];
+  const r = await request('/api/facturas', { rol: 'admin', method: 'POST', body: { cliente_id: 8, monto: 80000, fecha_emision: '2026-12-01' } });
+  assert.equal(r.status, 500);
+  const textos = consultas.map(({ sql }) => sql.trim());
+  assert.equal(textos.at(-1), 'ROLLBACK');
+  assert.ok(!textos.some((sql) => /INSERT INTO notificaciones/.test(sql)));
 });
 
 test('si falla el aviso al cliente, la factura no queda creada (ROLLBACK)', async (t) => {
   t.mock.method(console, 'error', () => {});
   respuestas = [
     [{ cliente_id: 8, usuario_id: 71, nombre: 'Ana', correo: 'ana@ejemplo.test' }], [],
-    [], [{ id: 41 }], [{ id: 41, numero: 'FAC-00041' }], new Error('fallo simulado'), [],
+    [], [{ id: 41, numero: 'FAC-01080' }], new Error('fallo simulado'), [],
   ];
   const r = await request('/api/facturas', {
     rol: 'admin', method: 'POST', body: { cliente_id: 8, monto: 80000, periodo: 'Diciembre 2026', fecha_emision: '2026-12-01' },
@@ -697,9 +731,10 @@ test('la configuración exige sesión y solo el administrador la cambia', async 
 });
 
 test('un cliente lee el WhatsApp de la empresa; sin número guardado llega null', async () => {
-  respuestas = [[{ valor: '573001234567' }], []];
-  assert.deepEqual(await request('/api/configuracion', { rol: 'cliente' }), { status: 200, body: { whatsapp: '573001234567' } });
-  assert.deepEqual(await request('/api/configuracion', { rol: 'cliente' }), { status: 200, body: { whatsapp: null } });
+  const vacia = { whatsapp: null, razon_social: null, nit: null, direccion: null, formas_pago: null };
+  respuestas = [[{ clave: 'whatsapp', valor: '573001234567' }, { clave: 'otra_cosa', valor: 'no se muestra' }], []];
+  assert.deepEqual(await request('/api/configuracion', { rol: 'cliente' }), { status: 200, body: { ...vacia, whatsapp: '573001234567' } });
+  assert.deepEqual(await request('/api/configuracion', { rol: 'cliente' }), { status: 200, body: vacia });
 });
 
 for (const [escrito, guardado] of [
@@ -712,11 +747,11 @@ for (const [escrito, guardado] of [
     respuestas = [[]];
     const r = await request('/api/configuracion', { rol: 'admin', method: 'PUT', body: { whatsapp: escrito } });
     assert.deepEqual(r, { status: 200, body: { whatsapp: guardado } });
-    assert.deepEqual(consultas[0].params, ['whatsapp', guardado, 71]);
+    assert.deepEqual(consultas[0].params, [['whatsapp'], [guardado], 71]);
   });
 }
 
-for (const malo of ['12345', 'abc', '6012345678', '+57 300 123 4567 ext 9', '+1234567890123456', 3001234567, undefined]) {
+for (const malo of ['12345', 'abc', '6012345678', '+57 300 123 4567 ext 9', '+1234567890123456', 3001234567, null]) {
   test(`el WhatsApp ${JSON.stringify(malo)} responde 400 sin escribir`, async () => {
     const r = await request('/api/configuracion', { rol: 'admin', method: 'PUT', body: { whatsapp: malo } });
     assert.equal(r.status, 400);
@@ -724,6 +759,35 @@ for (const malo of ['12345', 'abc', '6012345678', '+57 300 123 4567 ext 9', '+12
     assert.equal(consultas.length, 0);
   });
 }
+
+const guardarDatos = (body) => request('/api/configuracion', { rol: 'admin', method: 'PUT', body });
+
+test('los datos para las facturas se guardan juntos, limpios y sin tocar el WhatsApp', async () => {
+  respuestas = [[]];
+  const r = await guardarDatos({
+    razon_social: '  Redes   de Prueba\nS.A.S. ', nit: 'NIT 900.000.000-0', direccion: '', formas_pago: '  Nequi 300 \r\n\n\n Efectivo  ', rol: 'admin',
+  });
+  const guardado = { razon_social: 'Redes de Prueba S.A.S.', nit: 'NIT 900.000.000-0', direccion: null, formas_pago: 'Nequi 300\nEfectivo' };
+  assert.deepEqual(r, { status: 200, body: guardado });
+  assert.deepEqual(consultas[0].params, [Object.keys(guardado), Object.values(guardado), 71]);
+});
+
+test('un dato de la factura muy largo o que no es texto dice cuál es y no guarda nada', async () => {
+  for (const [campo, valor] of [
+    ['razon_social', 'x'.repeat(121)], ['nit', 'x'.repeat(41)], ['direccion', 'x'.repeat(201)], ['formas_pago', 'x'.repeat(501)],
+    ['formas_pago', 'línea\n'.repeat(9)], ['nit', 900], ['direccion', null], ['formas_pago', { a: 1 }],
+  ]) {
+    const r = await guardarDatos({ razon_social: 'Bien', nit: '', direccion: '', formas_pago: '', [campo]: valor });
+    assert.equal(r.status, 400, campo);
+    assert.deepEqual(Object.keys(r.body.campos), [campo]);
+  }
+  assert.equal(consultas.length, 0);
+});
+
+test('guardar la configuración sin ningún dato conocido responde 400', async () => {
+  for (const body of [{}, { clave: 'x' }, []]) assert.equal((await guardarDatos(body)).status, 400);
+  assert.equal(consultas.length, 0);
+});
 
 test('editar una cuenta que no existe responde 404', async () => {
   respuestas = [[]];
@@ -1306,4 +1370,144 @@ test('la lista y el detalle dicen qué medio eligió el cliente', async () => {
   assert.match(consultas[0].sql, /t\.canal/);
   assert.match(consultas[1].sql, /t\.canal/);
   assert.equal(detalle.body.ticket.canal, 'whatsapp');
+});
+
+// ---------- Descargar y enviar facturas ----------
+const NUMERO = 'FAC-01080';
+const FACTURA = {
+  numero: NUMERO, monto: 80000, periodo: 'Diciembre 2026', concepto: 'Internet Hogar',
+  fecha_emision: '2026-12-01', fecha_vencimiento: '2999-12-31', estado: 'pendiente', created_at: '2026-12-01T10:00:00Z',
+  cliente_nombre: 'Ana <b>Muñoz</b>', cliente_correo: 'ana@ejemplo.test', cliente_telefono: '3001234567',
+  cliente_direccion: 'Calle 1 # 2-3', codigo_contrato: 'WC-7',
+};
+const EMPRESA = [{ clave: 'whatsapp', valor: '573001234567' }, { clave: 'nit', valor: 'NIT 900' }, { clave: 'formas_pago', valor: 'Nequi 300' }];
+const publica = (codigo) => `/api/facturas/publica/${codigo}`;
+
+test('el envío de una factura solo lo preparan su dueño y el administrador', async () => {
+  assert.equal((await request('/api/facturas/FAC-01080/compartir')).status, 401);
+  for (const rol of ['cliente', 'tecnico']) {
+    consultas = [];
+    respuestas = [[]];
+    assert.equal((await request('/api/facturas/FAC-01080/compartir', { rol })).status, 404);
+    assert.match(consultas[0].sql, /c\.usuario_id = @param1/);
+    assert.deepEqual(consultas[0].params, [NUMERO, 71]);
+  }
+});
+
+test('al administrador le llega el enlace, el celular del cliente y si el correo está funcionando', async () => {
+  for (const disponible of [true, false]) {
+    correoFunciona = disponible;
+    respuestas = [[FACTURA]];
+    const { status, body } = await request('/api/facturas/FAC-01080/compartir', { rol: 'admin' });
+    assert.equal(status, 200);
+    assert.equal(body.enlace, `https://sitio-de-prueba.example.invalid/factura/${body.codigo}`);
+    assert.equal(body.telefono, '3001234567');
+    assert.equal(body.correo_disponible, disponible);
+  }
+});
+
+test('el enlace abre esa factura sin sesión y no muestra correo, teléfono, dirección ni números internos', async () => {
+  respuestas = [[FACTURA]];
+  const { codigo } = (await request('/api/facturas/FAC-01080/compartir', { rol: 'cliente' })).body;
+  respuestas = [[FACTURA], EMPRESA];
+  const r = await request(publica(codigo));
+  assert.deepEqual(consultas[1].params, [NUMERO]);
+  assert.deepEqual(r, {
+    status: 200,
+    body: {
+      ok: true,
+      factura: {
+        numero: 'FAC-01080', cliente_nombre: 'Ana <b>Muñoz</b>', codigo_contrato: 'WC-7', concepto: 'Internet Hogar', periodo: 'Diciembre 2026',
+        monto: 80000, fecha_emision: '2026-12-01', fecha_vencimiento: '2999-12-31', estado: 'pendiente',
+      },
+      empresa: { whatsapp: '573001234567', razon_social: null, nit: 'NIT 900', direccion: null, formas_pago: 'Nequi 300' },
+    },
+  });
+});
+
+for (const [caso, codigo, estado] of [
+  ['inventado', 'fac-01080-abc-00000000000000000000000000000000', 404],
+  ['de otra factura', codigoDeFactura(NUMERO).replace('01080', '01081'), 404],
+  ['vencido', codigoDeFactura(NUMERO, Date.now() - 91 * 86_400_000), 410],
+]) {
+  test(`un enlace ${caso} responde ${estado} sin consultar la base, en la página y en el PDF`, async () => {
+    for (const ruta of [publica(codigo), `${publica(codigo)}/pdf`]) assert.equal((await request(ruta)).status, estado);
+    assert.equal(consultas.length, 0);
+  });
+}
+
+test('el código de una factura no sirve como sesión', async () => {
+  assert.equal((await request('/api/facturas/mias', { token: codigoDeFactura(NUMERO) })).status, 401);
+});
+
+test('si borraron la factura, su enlace responde 404', async () => {
+  respuestas = [[], []];
+  for (const ruta of ['', '/pdf']) assert.equal((await request(publica(codigoDeFactura(NUMERO)) + ruta)).status, 404);
+});
+
+test('el PDF se descarga con el nombre de la factura y sin quedar guardado en el navegador', async () => {
+  respuestas = [[FACTURA], EMPRESA];
+  const r = await fetch(`${baseURL}${publica(codigoDeFactura(NUMERO))}/pdf`);
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get('content-type'), 'application/pdf');
+  assert.equal(r.headers.get('content-disposition'), 'attachment; filename="Factura-FAC-01080.pdf"');
+  assert.equal(r.headers.get('cache-control'), 'no-store');
+  assert.equal(Buffer.from(await r.arrayBuffer()).subarray(0, 5).toString(), '%PDF-');
+});
+
+const enviarCorreo = (opciones) => request('/api/facturas/FAC-01080/correo', { method: 'POST', body: { to: 'otra@ejemplo.test' }, ...opciones });
+
+test('el correo sale solo al correo del cliente, con el PDF adjunto y sin interpretar su nombre como HTML', async () => {
+  for (const rol of ['admin', 'cliente']) {
+    correos = [];
+    respuestas = [[FACTURA], EMPRESA];
+    const r = await enviarCorreo({ rol });
+    assert.equal(r.status, 200);
+    assert.match(r.body.message, /ana@ejemplo\.test/);
+    assert.equal(correos.length, 1);
+    const [{ to, subject, html, attachments }] = correos;
+    assert.equal(to, 'ana@ejemplo.test');
+    assert.match(subject, /FAC-01080/);
+    assert.match(html, /Ana &lt;b&gt;Muñoz&lt;\/b&gt;/);
+    assert.match(html, /80\.000/);
+    assert.match(html, /Nequi 300/);
+    assert.match(html, /https:\/\/sitio-de-prueba\.example\.invalid\/factura\/fac-01080-/);
+    assert.equal(attachments.length, 1);
+    assert.equal(attachments[0].filename, 'Factura-FAC-01080.pdf');
+    assert.equal(attachments[0].contentType, 'application/pdf');
+    assert.equal(attachments[0].content.subarray(0, 5).toString(), '%PDF-');
+  }
+});
+
+test('una factura pagada se manda como pagada, sin decir cómo pagar', async () => {
+  respuestas = [[{ ...FACTURA, estado: 'pagada' }], EMPRESA];
+  assert.equal((await enviarCorreo({ rol: 'admin' })).status, 200);
+  assert.match(correos[0].html, /pagada/);
+  assert.doesNotMatch(correos[0].html, /Nequi|vence/i);
+});
+
+test('nadie envía por correo la factura de otra persona, ni una anulada', async () => {
+  assert.equal((await enviarCorreo()).status, 401);
+  respuestas = [[]];
+  assert.equal((await enviarCorreo({ rol: 'cliente' })).status, 404);
+  respuestas = [[{ ...FACTURA, estado: 'anulada' }]];
+  assert.equal((await enviarCorreo({ rol: 'admin' })).status, 409);
+  assert.equal(correos.length, 0);
+});
+
+test('si el correo no sale, se dice; no responde que se envió', async () => {
+  correoFunciona = false;
+  respuestas = [[FACTURA], EMPRESA];
+  const r = await enviarCorreo({ rol: 'admin' });
+  assert.equal(r.status, 502);
+  assert.match(r.body.message, /no salió/);
+});
+
+test('el estado de una factura se cambia por su número', async () => {
+  respuestas = [[{ ...FACTURA, estado: 'pagada' }], []];
+  const cambiar = (numero) => request(`/api/facturas/${numero}/estado`, { rol: 'admin', method: 'PUT', body: { estado: 'pagada' } });
+  assert.equal((await cambiar(NUMERO)).status, 200);
+  assert.match(consultas[0].sql, /WHERE numero = @param1/);
+  assert.deepEqual(consultas[0].params, ['pagada', NUMERO]);
+  assert.equal((await cambiar('40')).status, 404);
 });

@@ -41,3 +41,23 @@ export const crearLimiteSolicitudes = () =>
     standardHeaders: true,
     legacyHeaders: false,
   });
+
+// Facturas por correo: el cliente se manda pocas; el administrador, las de todos.
+export const limiteCorreoFactura = rateLimit({
+  windowMs: minutos(null, 60),
+  max: (req) => (req.user.rol === 'admin' ? 300 : 5),
+  keyGenerator: (req) => String(req.user.id),
+  handler: respuesta('Ya enviaste varias facturas por correo. Espera un rato e inténtalo de nuevo.'),
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+// Enlaces de facturas: amplio, porque muchos clientes pueden salir a internet
+// con la misma dirección. Solo frena a quien las descargue sin parar.
+export const limiteFacturaPublica = rateLimit({
+  windowMs: minutos(null, 15),
+  max: 300,
+  handler: respuesta('Se abrieron muchas facturas desde tu conexión. Espera unos minutos.'),
+  standardHeaders: true,
+  legacyHeaders: false,
+});

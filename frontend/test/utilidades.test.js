@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { panelDe } from '../src/shared/utils/rutas.js';
 import { hoyISO, mesCorto, sumarDias } from '../src/shared/utils/fechas.js';
-import { deuda, estadoVisible } from '../src/features/facturacion/utils/facturas.js';
+import { buscarFacturas, deuda, estadoVisible } from '../src/features/facturacion/utils/facturas.js';
 import { aMbps, mbpsDelPlan, mediana, textoMbps } from '../src/features/servicio/utils/velocidad.js';
 import { describirNavegador } from '../src/features/auditoria/utils/navegador.js';
 import { escalaLimpia } from '../src/features/reportes/utils/escala.js';
@@ -11,6 +11,7 @@ import { fecha, fechaConHora, pesosCortos } from '../src/shared/utils/formato.js
 import { estadoServicio } from '../src/features/clientes/utils/estadoServicio.js';
 import { numeroWhatsapp } from '../src/shared/utils/whatsapp.js';
 import { mensajeCliente, saludoEquipo } from '../src/features/tickets/utils/mensajesWhatsapp.js';
+import { avisoDePago, mensajeAlCliente, mensajeParaCompartir } from '../src/features/facturacion/utils/mensajesFactura.js';
 
 test('cada rol entra a su propio panel', () => {
   assert.equal(panelDe('admin'), '/admin');
@@ -152,4 +153,63 @@ test('el saludo del equipo dice de qué ticket se trata', () => {
     saludoEquipo({ id: 50, asunto: 'Se cae de noche', cliente: 'Ana Prueba' }),
     'Hola, Ana Prueba. Te escribimos de SPEFIBER por tu ticket #50, «Se cae de noche».'
   );
+});
+
+const enviada = { numero: 'FAC-01080', cliente_nombre: 'Ana', periodo: 'Diciembre 2026', monto: 80000, estado: 'pendiente', fecha_vencimiento: '2999-12-11' };
+const ENLACE = 'https://sitio.example/factura/14-abc-0f';
+const conEspacios = (texto) => texto.replace(/\u00a0/g, ' ');
+
+test('el mensaje con la factura dice cuánto es, cuándo vence y termina en el enlace', () => {
+  assert.equal(
+    conEspacios(mensajeAlCliente(enviada, ENLACE)),
+    `Hola, Ana. Tu factura FAC-01080 de SPEFIBER (Diciembre 2026) es de $ 80.000 y vence el 11 dic 2999.\n\nMírala o descárgala aquí:\n${ENLACE}`
+  );
+  assert.match(conEspacios(mensajeParaCompartir(enviada, ENLACE)), /^Mi factura FAC-01080 de SPEFIBER .*\n\nMírala o descárgala aquí:\nhttps:/);
+});
+
+test('el mensaje no cobra lo que ya se pagó ni inventa fechas', () => {
+  const dice = (cambios) => conEspacios(mensajeAlCliente({ ...enviada, ...cambios }, ENLACE)).split('\n')[0];
+  assert.equal(dice({ estado: 'pagada' }), 'Hola, Ana. Tu factura FAC-01080 de SPEFIBER (Diciembre 2026) por $ 80.000 ya está pagada.');
+  assert.equal(dice({ fecha_vencimiento: '2020-01-05' }), 'Hola, Ana. Tu factura FAC-01080 de SPEFIBER (Diciembre 2026) por $ 80.000 venció el 5 ene 2020.');
+  assert.equal(dice({ estado: 'vencida', fecha_vencimiento: null }), 'Hola, Ana. Tu factura FAC-01080 de SPEFIBER (Diciembre 2026) por $ 80.000 está vencida.');
+  assert.equal(dice({ fecha_vencimiento: null, periodo: null }), 'Hola, Ana. Tu factura FAC-01080 de SPEFIBER es de $ 80.000.');
+});
+
+test('con las formas de pago a la vista se ofrece mandar el comprobante; sin ellas, preguntar cómo se paga', () => {
+  const con = avisoDePago(enviada, { whatsapp: '573001234567', formas_pago: 'Nequi' });
+  assert.equal(con.boton, 'Enviar el comprobante');
+  assert.equal(conEspacios(con.mensaje), 'Hola, ya pagué la factura FAC-01080 por $ 80.000. Aquí va el comprobante.');
+  const sin = avisoDePago(enviada, { whatsapp: '573001234567', formas_pago: null });
+  assert.equal(sin.boton, 'Preguntar cómo pagar');
+  assert.equal(conEspacios(sin.mensaje), 'Hola, quiero pagar la factura FAC-01080 por $ 80.000. ¿Cómo la pago?');
+  // Por un ticket no se puede mandar la foto: ahí se avisa.
+  const ticket = avisoDePago(enviada, { formas_pago: 'Nequi' });
+  assert.equal(ticket.boton, 'Avisar que pagué');
+  assert.equal(ticket.ticket.asunto, 'Ya pagué la factura FAC-01080');
+  assert.equal(ticket.ticket.categoria, 'Facturación');
+});
+
+test('una factura se encuentra por su número, completo o por partes, como lo escriban', () => {
+  const lista = [
+    { numero: 'FAC-01080', cliente_nombre: 'Ana Muñoz', cliente_correo: 'ana@ejemplo.test', periodo: 'Diciembre 2026', codigo_contrato: 'WC-1766590801234' },
+    { numero: 'FAC-73914', cliente_nombre: 'Luis Facundo', periodo: null, concepto: 'Traslado', codigo_contrato: 'WC-1766111111111' },
+  ];
+  const halla = (texto) => buscarFacturas(lista, texto).map((f) => f.numero).join();
+  for (const escrito of ['FAC-01080', 'fac01080', ' Fac 01080 ', '01080', '1080', '010']) assert.equal(halla(escrito), 'FAC-01080', escrito);
+  assert.equal(halla('munoz'), 'FAC-01080');
+  assert.equal(halla('diciembre'), 'FAC-01080');
+  assert.equal(halla('traslado'), 'FAC-73914');
+  // «fac» va en todos los números: no puede traerlas todas.
+  assert.equal(halla('fac'), 'FAC-73914');
+  assert.equal(halla('null'), '');
+  assert.equal(halla('99999'), '');
+  assert.equal(halla('  '), 'FAC-01080,FAC-73914');
+});
+
+test('el contrato se busca casi completo: sus primeras cifras las comparten casi todos', () => {
+  const lista = [{ numero: 'FAC-01080', codigo_contrato: 'WC-1766590801234' }, { numero: 'FAC-73914', codigo_contrato: 'WC-1766111111111' }];
+  const halla = (texto) => buscarFacturas(lista, texto).map((f) => f.numero).join();
+  assert.equal(halla('WC-1766590801234'), 'FAC-01080');
+  assert.equal(halla('1766590801234'), 'FAC-01080');
+  assert.equal(halla('1766'), '');
 });

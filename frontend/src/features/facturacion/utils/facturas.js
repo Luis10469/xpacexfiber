@@ -1,4 +1,5 @@
 import { hoyISO } from '../../../shared/utils/fechas.js';
+import { normalizar } from '../../../shared/utils/texto.js';
 
 const vence = (factura) => String(factura.fecha_vencimiento || '9999-12-31').slice(0, 10);
 
@@ -20,4 +21,23 @@ export const deuda = (lista) => {
     vencidas: facturas.filter((f) => estadoVisible(f) === 'vencida').length,
     primera: facturas[0] || null,
   };
+};
+
+/** "FAC-01080", "fac 01080" y "01080" son el mismo número. */
+const soloNumero = (texto) => normalizar(texto).replace(/[^0-9a-z]/g, '').replace(/^fac/, '');
+
+/** Las facturas que coinciden con lo escrito: el número, completo o por partes, o cualquier otro dato. */
+export const buscarFacturas = (lista, escrito) => {
+  const texto = normalizar(escrito.trim());
+  if (!texto) return lista;
+  const numero = soloNumero(escrito);
+  // Los contratos empiezan casi todos igual: con pocas cifras saldrían todos.
+  const contrato = texto.length >= 8;
+  return lista.filter(
+    (f) =>
+      (numero && soloNumero(f.numero).includes(numero)) ||
+      [f.cliente_nombre, f.cliente_correo, f.periodo, f.concepto, contrato && f.codigo_contrato].some(
+        (dato) => dato && normalizar(dato).includes(texto)
+      )
+  );
 };

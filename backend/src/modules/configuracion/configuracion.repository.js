@@ -1,13 +1,14 @@
 import { query } from '../../config/db.js';
 
-export const leer = (clave) =>
-  query('SELECT valor FROM configuracion WHERE clave = @param0', [clave]);
+export const leer = () => query('SELECT clave, valor FROM configuracion');
 
-export const guardar = (clave, valor, usuarioId) =>
+/** Guarda varios datos a la vez, `{ clave: valor }`: quedan todos o ninguno. */
+export const guardar = (valores, usuarioId) =>
   query(
     `INSERT INTO configuracion (clave, valor, actualizado_por)
-     VALUES (@param0, @param1, @param2)
+     SELECT clave, valor, @param2::int
+     FROM unnest(@param0::text[], @param1::text[]) AS nuevos (clave, valor)
      ON CONFLICT (clave) DO UPDATE
      SET valor = EXCLUDED.valor, actualizado_por = EXCLUDED.actualizado_por, updated_at = NOW()`,
-    [clave, valor, usuarioId]
+    [Object.keys(valores), Object.values(valores), usuarioId]
   );

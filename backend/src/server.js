@@ -1,5 +1,6 @@
 import app from "./app.js";
 import { connectDB } from "./config/db.js";
+import { comprobarCorreo } from "./config/mail.js";
 import { programarLimpiezaMensajes } from "./jobs/ticketRetention.job.js";
 import dotenv from "dotenv";
 
@@ -12,6 +13,7 @@ const iniciarServidor = async () => {
     await connectDB();
 
     programarLimpiezaMensajes();
+    comprobarCorreo();
 
     app.listen(PORT, "0.0.0.0", () => {
       console.log(`🚀 Servidor corriendo en http://0.0.0.0:${PORT}`);
