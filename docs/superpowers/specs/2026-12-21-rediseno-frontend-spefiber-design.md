@@ -145,7 +145,7 @@ inventados solo en la base local; tabla que pasa a tarjetas en celular.
 
 ## WhatsApp de la empresa (agregado el 22 dic, pedido del usuario)
 
-- Tabla `configuracion` (migración `003_configuracion.sql`; aplicada en local, **falta en Neon**).
+- Tabla `configuracion` (migración `003_configuracion.sql`; aplicada en local y en Neon).
 - `GET /api/configuracion` con sesión; `PUT` solo administración. El número se cambia en
   `Configuración` y vale desde el siguiente ticket; vacío desactiva WhatsApp.
 - El ticket se guarda primero. Después, el cliente elige por dónde lo atienden (siguiente sección).
@@ -157,7 +157,7 @@ inventados solo en la base local; tabla que pasa a tarjetas en celular.
 - Al enviar un ticket, si la empresa tiene número, aparece "¿Por dónde te atendemos?": **Por aquí** o
   **Por WhatsApp**. Cerrar la ventana equivale a seguir por aquí.
 - En una conversación abierta, el cliente puede "Pasar a WhatsApp" y después "Seguir por aquí".
-- Columna `tickets.canal` (migración `004_ticket_canal.sql`; aplicada en local, **falta en Neon**) y
+- Columna `tickets.canal` (migración `004_ticket_canal.sql`; aplicada en local y en Neon) y
   `PUT /api/tickets/:id/canal`, solo para el cliente dueño del ticket. Cada cambio queda en el historial.
 - Administración y técnico ven un ícono en la lista, "Pidió seguir por WhatsApp" en el ticket y un enlace
   para escribirle a su celular con el saludo ya escrito.

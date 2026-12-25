@@ -10,10 +10,11 @@ dotenv.config();
 
 const app = express();
 
-// En Render la petición llega a través de un proxy: sin esto, el límite de
-// intentos vería a todos los usuarios como una sola IP (la del proxy).
+// En Render la petición pasa por tres intermediarios (Cloudflare y dos de su red).
+// Con menos, el límite de intentos confunde a las personas entre sí; con más,
+// cualquiera puede inventar su dirección y tener intentos nuevos.
 // Se puede ajustar con TRUST_PROXY; en local queda apagado.
-const trustProxy = process.env.TRUST_PROXY ?? (process.env.NODE_ENV === 'production' ? '1' : '0');
+const trustProxy = process.env.TRUST_PROXY ?? (process.env.NODE_ENV === 'production' ? '3' : '0');
 app.set('trust proxy', Number(trustProxy));
 
 // Cabeceras de seguridad HTTP. La API responde JSON a un frontend en otro

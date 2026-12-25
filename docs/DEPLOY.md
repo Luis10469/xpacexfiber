@@ -41,7 +41,7 @@ Este documento explica cómo publicar WiFiConnect (SpaceX Fiber) usando:
    | `RATE_LIMIT_WINDOW` / `RATE_LIMIT_MAX` | `15` / `100` (tickets y mensajes por cuenta) |
    | `AUTH_RATE_LIMIT_WINDOW` / `AUTH_RATE_LIMIT_MAX` | `15` / `10` (por IP: ingresos fallidos, registro y recuperación) |
    | `FRONTEND_URL` | **obligatoria**: URL pública del sitio, sin `/` final (enlaces de correo y CORS) |
-   | `TRUST_PROXY` | opcional; por defecto `1` con `NODE_ENV=production` (Render pasa por un proxy) |
+   | `TRUST_PROXY` | opcional; por defecto `3` con `NODE_ENV=production` (Cloudflare y dos saltos de la red de Render) |
 
 4. **Base de datos en Neon (PostgreSQL)**:
    - En Neon, crear un proyecto y copiar la cadena de conexión **pooled**
@@ -134,6 +134,9 @@ política ni implica que se haya realizado un despliegue.
 
 - [ ] Migraciones pendientes aplicadas en Neon (`npm run db:migrar`), **antes** de desplegar
 - [ ] Variables de entorno cargadas en Render (backend)
+- [ ] `FRONTEND_URL` es la dirección donde el sitio abre **hoy**: si apunta a un dominio que todavía
+      no lo muestra, los enlaces de los correos dan 404
+- [ ] Zonas creadas en el panel: sin ellas nadie puede enviar «Pedir instalación»
 - [ ] `MAIL_FROM` con el nombre `SPEFIBER`: es el remitente que ve el cliente
 - [ ] `GET /` del backend responde en producción
 - [ ] `VITE_API_URL` configurada en el sitio, apuntando al backend de Render
@@ -149,5 +152,5 @@ política ni implica que se haya realizado un despliegue.
 Las bases ya creadas se actualizan con `npm run db:migrar` (desde `backend/`, con `DATABASE_URL` de la base que se quiere actualizar). Aplica en orden los archivos de `database/postgres/migraciones/` que falten y los anota en la tabla `migraciones`; repetirlo no hace nada. Ninguna migración borra datos.
 
 - `002_solicitudes.sql`: solicitudes de instalación y mensajes de contacto del sitio (aplicada en Neon el 21 dic 2026).
-- `003_configuracion.sql`: ajustes editables, como el WhatsApp de la empresa (**falta en Neon**).
-- `004_ticket_canal.sql`: por dónde pidió el cliente que lo atiendan, en el sitio o por WhatsApp (**falta en Neon**).
+- `003_configuracion.sql`: ajustes editables, como el WhatsApp de la empresa (aplicada en Neon el 24 dic 2026).
+- `004_ticket_canal.sql`: por dónde pidió el cliente que lo atiendan, en el sitio o por WhatsApp (aplicada en Neon el 24 dic 2026).
