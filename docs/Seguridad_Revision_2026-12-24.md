@@ -65,6 +65,8 @@ cuenta a los 5 fallos no depende de la dirección y no se vio afectado.
 - **Causa:** `trust proxy` confiaba en un intermediario y Render antepone tres (Cloudflare y dos de su red).
 - **Arreglo:** el valor por defecto en producción pasa a 3, con pruebas en `backend/test/proxy.test.js`. Con 1 o 2 se
   confunde a las personas; con 4 cualquiera inventa su dirección y tiene intentos nuevos.
+- **Comprobado en producción** el mismo día: los intentos de un mismo equipo bajan de uno en uno (9, 8, 7) y una
+  dirección inventada no da intentos nuevos.
 
 ## 3. Compatibilidad y riesgos
 
@@ -80,7 +82,7 @@ cuenta a los 5 fallos no depende de la dirección y no se vio afectado.
 
 | Prueba | Resultado |
 |---|---|
-| Pruebas del servidor | 212 de 212 |
+| Pruebas del servidor | 215 de 215 |
 | Pruebas del sitio | 24 de 24 |
 | 19 comprobaciones contra el servidor y PostgreSQL locales, con cuentas de prueba | Las 19 mostraban la falla antes; ahora ninguna |
 | Recorridos en navegador sobre el sitio compilado: administrador, técnico, cliente, público, contraseña y recuperación, WhatsApp | Sin errores |
@@ -95,15 +97,14 @@ pruebas automáticas o leyendo el código y la configuración anteriores. Las pr
 - 14 direcciones del sitio a 360 y 1240 px: sin errores ni desbordes. Sin sesión, los tres paneles llevan a Ingresar.
 - La API pide sesión en las rutas privadas, rechaza otros sitios, los JSON dañados y los envíos enormes, y ya no dice
   cuántos clientes tiene cada plan.
+- El sitio responde con `X-Frame-Options`, `Referrer-Policy` y `Permissions-Policy`, y pasó a `spefiber.com`.
 - **No se ha probado allá** lo que exige una cuenta (paneles, permisos, tickets) ni el envío de correos.
 
 ## 5. Queda pendiente
 
-- **Límite de intentos (2.4):** confirmar en producción que cada persona tiene su contador y que en Ingresos sale su
-  dirección.
-- **Enlaces de los correos:** `FRONTEND_URL` es `https://spefiber.com`, donde sigue la landing. Ingresar y recuperar la
-  contraseña desde el correo dan 404 hasta mover el dominio o poner ahí la dirección de Render.
-- Poner las cabeceras del sitio en Render (`DEPLOY.md`, sección 2). El 24 de diciembre todavía no estaban.
+- **Correos:** el plan gratis de Render bloquea el puerto de Gmail, así que no salen los de bienvenida ni los de
+  recuperar contraseña, aunque la página diga que se enviaron. Cómo resolverlo: `DEPLOY.md`, «Correos en el plan gratis».
+- Confirmar en Ingresos, con el primer ingreso real, que sale la dirección de la persona.
 - El `.env` viejo sigue en el historial público. Sus claves no son las que usa hoy la copia local. Falta
   confirmar que producción tampoco las use y que la clave de correo anterior esté eliminada en la cuenta que la creó.
 - **Decisiones del negocio:** los mensajes de los tickets se borran a los 7 días, también en tickets abiertos; el

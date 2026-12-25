@@ -7,6 +7,7 @@ import readline from 'node:readline';
 import bcrypt from 'bcryptjs';
 import pg from 'pg';
 import dotenv from 'dotenv';
+import { correoValido, problemaContrasena } from '../src/utils/cuentas.js';
 
 dotenv.config();
 
@@ -41,7 +42,11 @@ try {
   if (!ADMIN_NOMBRE || !ADMIN_CORREO || !ADMIN_CLAVE) {
     throw new Error('Faltan ADMIN_NOMBRE, ADMIN_CORREO o ADMIN_CLAVE');
   }
+  if (!correoValido(ADMIN_CORREO.trim())) throw new Error('Escribe un correo válido');
+  // Es la cuenta con más permisos: pide dos caracteres más que las demás.
   if (ADMIN_CLAVE.length < 10) throw new Error('La contraseña debe tener al menos 10 caracteres');
+  const problema = problemaContrasena(ADMIN_CLAVE);
+  if (problema) throw new Error(problema);
   await client.connect();
   const hash = await bcrypt.hash(ADMIN_CLAVE, 10);
   const { rows } = await client.query(

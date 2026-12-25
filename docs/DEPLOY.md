@@ -37,11 +37,17 @@ Este documento explica cómo publicar WiFiConnect (SpaceX Fiber) usando:
    | `DATABASE_URL` | cadena *pooled* de Neon (`postgresql://...-pooler.../neondb?sslmode=require`) |
    | `JWT_SECRET` | igual que en `.env` local, o uno nuevo para producción |
    | `JWT_EXPIRES_IN` | `2h` |
-   | `MAIL_HOST` / `MAIL_PORT` / `MAIL_USER` / `MAIL_PASS` / `MAIL_FROM` | credenciales de Nodemailer |
+   | `MAIL_HOST` / `MAIL_PORT` / `MAIL_USER` / `MAIL_PASS` / `MAIL_FROM` | servidor de correo; ver «Correos en el plan gratis» |
    | `RATE_LIMIT_WINDOW` / `RATE_LIMIT_MAX` | `15` / `100` (tickets y mensajes por cuenta) |
    | `AUTH_RATE_LIMIT_WINDOW` / `AUTH_RATE_LIMIT_MAX` | `15` / `10` (por IP: ingresos fallidos, registro y recuperación) |
    | `FRONTEND_URL` | **obligatoria**: URL pública del sitio, sin `/` final (enlaces de correo y CORS) |
    | `TRUST_PROXY` | opcional; por defecto `3` con `NODE_ENV=production` (Cloudflare y dos saltos de la red de Render) |
+
+   **Correos en el plan gratis.** Render [no deja salir](https://render.com/docs/free.md) por los puertos
+   25, 465 y 587, así que Gmail no funciona desde ahí. Con Resend sí, sin cambiar código: verificar
+   `spefiber.com` en Resend y poner `MAIL_HOST=smtp.resend.com`, `MAIL_PORT=2587`, `MAIL_USER=resend`,
+   `MAIL_PASS` con la llave de Resend y `MAIL_FROM=SPEFIBER <no-responder@spefiber.com>`. En un plan pago
+   de Render, Gmail por el 587 funciona tal como está.
 
 4. **Base de datos en Neon (PostgreSQL)**:
    - En Neon, crear un proyecto y copiar la cadena de conexión **pooled**
@@ -113,6 +119,15 @@ compilar el sitio, o el navegador bloqueará las peticiones.
 
 ---
 
+### Dominio spefiber.com
+
+Desde el 24 de diciembre de 2026 es de este sitio (`xpacexfiber-frontend` → **Settings → Custom Domains**). Antes
+era de la landing de SPEFIBER S.A.S., que sigue en `https://spefiber-landing.onrender.com`.
+
+En Cloudflare, los `CNAME` de `@` y `www` todavía apuntan a `spefiber-landing.onrender.com`. Funciona porque Render
+reparte por el nombre del dominio, pero **no hay que borrar ese servicio** hasta cambiarlos a
+`xpacexfiber-frontend.onrender.com`.
+
 ## 3. CORS
 
 `backend/src/app.js` permite los orígenes de desarrollo y los dominios de
@@ -137,7 +152,7 @@ política ni implica que se haya realizado un despliegue.
 - [ ] `FRONTEND_URL` es la dirección donde el sitio abre **hoy**: si apunta a un dominio que todavía
       no lo muestra, los enlaces de los correos dan 404
 - [ ] Zonas creadas en el panel: sin ellas nadie puede enviar «Pedir instalación»
-- [ ] `MAIL_FROM` con el nombre `SPEFIBER`: es el remitente que ve el cliente
+- [ ] Los correos salen (ver «Correos en el plan gratis») y `MAIL_FROM` lleva el nombre `SPEFIBER`
 - [ ] `GET /` del backend responde en producción
 - [ ] `VITE_API_URL` configurada en el sitio, apuntando al backend de Render
 - [ ] Cabeceras del sitio puestas (sección 2)
