@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { ChevronRight, Plus } from 'lucide-react';
 import api from '../../../shared/services/api.js';
+import useAlVolver from '../../../shared/hooks/useAlVolver.js';
 import EncabezadoPagina from '../../../shared/components/UI/EncabezadoPagina.jsx';
 import Estadistica from '../../../shared/components/UI/Estadistica.jsx';
 import Boton from '../../../shared/components/UI/Boton.jsx';
 import { fecha, pesos } from '../../../shared/utils/formato.js';
+import { plural } from '../../../shared/utils/texto.js';
 import EstadoFactura from '../components/EstadoFactura.jsx';
 import { buscarFacturas, estadoVisible } from '../utils/facturas.js';
 import FacturaDetalle from '../components/FacturaDetalle.jsx';
@@ -16,6 +19,7 @@ import ErrorCarga from '../../../shared/components/UI/ErrorCarga.jsx';
 const PESTANAS = [
   { id: 'pendiente', texto: 'Por pagar' },
   { id: 'vencida', texto: 'Vencidas' },
+  { id: 'por_confirmar', texto: 'Por confirmar' },
   { id: 'pagada', texto: 'Pagadas' },
   { id: 'anulada', texto: 'Anuladas' },
   { id: 'todas', texto: 'Todas' },
@@ -23,10 +27,19 @@ const PESTANAS = [
 
 const suma = (lista) => lista.reduce((total, f) => total + Number(f.monto || 0), 0);
 
+// `id` es el estado de las facturas que suma cada tarjeta.
+const TARJETAS = [
+  { id: 'pendiente', etiqueta: 'Por cobrar al día' },
+  { id: 'vencida', etiqueta: 'Vencido' },
+  { id: 'por_confirmar', etiqueta: 'Por confirmar' },
+  { id: 'pagada', etiqueta: 'Pagado' },
+];
+
 const Facturacion = () => {
   const [facturas, setFacturas] = useState(null);
   const [errorCarga, setErrorCarga] = useState(false);
-  const [pestana, setPestana] = useState('pendiente');
+  const [parametros] = useSearchParams();
+  const [elegida, setPestana] = useState(() => PESTANAS.find((p) => p.id === parametros.get('ver'))?.id);
   const [busqueda, setBusqueda] = useState('');
   const [seleccionada, setSeleccionada] = useState(null);
   const [creando, setCreando] = useState(false);
@@ -40,12 +53,16 @@ const Facturacion = () => {
   }, []);
 
   useEffect(cargar, [cargar]);
+  useAlVolver(cargar);
 
   const porEstado = useMemo(() => {
-    const grupos = { pendiente: [], vencida: [], pagada: [], anulada: [], todas: facturas || [] };
+    const grupos = { pendiente: [], vencida: [], por_confirmar: [], pagada: [], anulada: [], todas: facturas || [] };
     facturas?.forEach((f) => grupos[estadoVisible(f)]?.push(f));
     return grupos;
   }, [facturas]);
+
+  // Sin elegir ninguna, primero lo que espera una respuesta.
+  const pestana = elegida || (porEstado.por_confirmar.length ? 'por_confirmar' : 'pendiente');
 
   const visibles = useMemo(
     () => (facturas ? buscarFacturas(porEstado[pestana], busqueda) : null),
@@ -80,27 +97,16 @@ const Facturacion = () => {
         </Boton>
       </EncabezadoPagina>
 
-      <div className="grid grid-cols-2 lg:grid-cols-3 gap-4 mb-8">
-        <Estadistica
-          cargando={cargando}
-          etiqueta="Por cobrar al día"
-          valor={pesos(suma(porEstado.pendiente))}
-          detalle={`${porEstado.pendiente.length} ${porEstado.pendiente.length === 1 ? 'factura' : 'facturas'}`}
-        />
-        <Estadistica
-          cargando={cargando}
-          etiqueta="Vencido"
-          valor={pesos(suma(porEstado.vencida))}
-          detalle={`${porEstado.vencida.length} ${porEstado.vencida.length === 1 ? 'factura' : 'facturas'}`}
-        />
-        <div className="col-span-2 lg:col-span-1">
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-4 mb-8">
+        {TARJETAS.map(({ id, etiqueta }) => (
           <Estadistica
+            key={id}
             cargando={cargando}
-            etiqueta="Pagado"
-            valor={pesos(suma(porEstado.pagada))}
-            detalle={`${porEstado.pagada.length} ${porEstado.pagada.length === 1 ? 'factura' : 'facturas'}`}
+            etiqueta={etiqueta}
+            valor={pesos(suma(porEstado[id]))}
+            detalle={plural(porEstado[id].length, 'factura', 'facturas')}
           />
-        </div>
+        ))}
       </div>
 
       {errorCarga && <ErrorCarga mensaje="No se pudieron cargar las facturas." onReintentar={cargar} />}
@@ -133,7 +139,7 @@ const Facturacion = () => {
 
       {visibles?.length > 0 && (
         <div className="bg-superficie border border-linea rounded-xl overflow-hidden">
-          <div className="hidden md:grid grid-cols-[minmax(0,2fr)_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)_96px_20px] gap-4 px-5 py-3 border-b border-linea text-xs font-semibold uppercase tracking-[0.08em] text-tenue">
+          <div className="hidden md:grid grid-cols-[minmax(0,2fr)_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)_108px_20px] gap-4 px-5 py-3 border-b border-linea text-xs font-semibold uppercase tracking-[0.08em] text-tenue">
             <span>Cliente</span>
             <span>Periodo</span>
             <span className="text-right">Valor</span>
@@ -147,7 +153,7 @@ const Facturacion = () => {
                 <button
                   type="button"
                   onClick={() => setSeleccionada(f)}
-                  className="w-full text-left px-5 py-4 hover:bg-fondo transition-colors grid grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,2fr)_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)_96px_20px] gap-x-4 gap-y-1 items-center"
+                  className="w-full text-left px-5 py-4 hover:bg-fondo transition-colors grid grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,2fr)_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)_108px_20px] gap-x-4 gap-y-1 items-center"
                 >
                   <span className="min-w-0">
                     <span className="block font-semibold truncate">{f.cliente_nombre}</span>

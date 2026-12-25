@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ChevronRight, Inbox, LifeBuoy, Receipt } from 'lucide-react';
+import { ChevronRight, HandCoins, Inbox, LifeBuoy, Receipt } from 'lucide-react';
 import api from '../../../shared/services/api.js';
 import EncabezadoPagina from '../../../shared/components/UI/EncabezadoPagina.jsx';
 import Estadistica from '../../../shared/components/UI/Estadistica.jsx';
@@ -43,10 +43,17 @@ const AdminDashboard = () => {
       icono: LifeBuoy,
     },
     {
+      n: d.pagos_por_confirmar,
+      texto: plural(d.pagos_por_confirmar, 'pago por confirmar', 'pagos por confirmar'),
+      detalle: `${pesos(d.monto_por_confirmar)} que los clientes avisaron que ya pagaron.`,
+      a: '/admin/facturacion?ver=por_confirmar',
+      icono: HandCoins,
+    },
+    {
       n: d.facturas_vencidas,
       texto: plural(d.facturas_vencidas, 'factura vencida', 'facturas vencidas'),
       detalle: `${pesos(d.monto_vencido)} por cobrar fuera de plazo.`,
-      a: '/admin/facturacion',
+      a: '/admin/facturacion?ver=vencida',
       icono: Receipt,
     },
   ].filter((p) => p.n > 0);
@@ -63,7 +70,7 @@ const AdminDashboard = () => {
           <div className="h-20 rounded-xl bg-superficie border border-linea animate-pulse" />
         ) : datos && pendientes.length === 0 ? (
           <p className="bg-superficie border border-linea rounded-xl px-5 py-4 text-suave">
-            Todo al día: no hay solicitudes nuevas, tickets abiertos ni facturas vencidas.
+            Todo al día: no hay solicitudes nuevas, tickets abiertos, pagos por confirmar ni facturas vencidas.
           </p>
         ) : (
           <ul className="bg-superficie border border-linea rounded-xl divide-y divide-linea">

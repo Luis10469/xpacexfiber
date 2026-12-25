@@ -8,6 +8,7 @@ const COLOR = { texto: '#1e2a24', suave: '#4c5a52', tenue: '#7d877f', linea: '#e
 const ESTADO = {
   pendiente: { texto: 'Por pagar', tinta: '#2f5470', fondo: '#e0e9f0' },
   vencida: { texto: 'Vencida', tinta: '#9b2f22', fondo: '#f6e0db' },
+  por_confirmar: { texto: 'Por confirmar', tinta: '#8a5a12', fondo: '#f6ead2' },
   pagada: { texto: 'Pagada', tinta: '#2f6b3f', fondo: '#e3efe4' },
   anulada: { texto: 'Anulada', tinta: '#4c5a52', fondo: '#f5f1e8' },
 };
@@ -114,7 +115,8 @@ const dibujar = (doc, factura, empresa, ahora) => {
 
   // El pie va dentro del margen de abajo, donde pdfkit abriría otra hoja.
   doc.page.margins.bottom = 0;
-  const pie = `Generada el ${fechaCorta(hoyEnColombia(ahora))}.${debe ? ' Cuando la pagues, descárgala otra vez para tenerla como pagada.' : ''}`;
+  const cuando = debe ? 'la pagues' : visible === 'por_confirmar' && 'confirmemos el pago';
+  const pie = `Generada el ${fechaCorta(hoyEnColombia(ahora))}.${cuando ? ` Cuando ${cuando}, descárgala otra vez para tenerla como pagada.` : ''}`;
   escribir(pie, MARGEN, 792 - 40, { tamano: 8.5, color: COLOR.tenue, lineBreak: false });
 };
 

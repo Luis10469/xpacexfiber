@@ -1,6 +1,6 @@
 import { query, transaccion } from '../../config/db.js';
 
-// Ejecuta fn(q) en una transacción; insertar y notificarPublicacion aceptan `q`.
+// Ejecuta fn(q) en una transacción; lo que escribe acepta `q`.
 export const enTransaccion = (fn) => transaccion(fn);
 
 export const obtenerFacturas = async (filtros = {}) => {
@@ -21,6 +21,9 @@ export const obtenerFacturas = async (filtros = {}) => {
       f.fecha_emision,
       f.fecha_vencimiento,
       f.estado,
+      f.pago_avisado_en,
+      f.pago_nota,
+      f.pago_rechazo,
       f.created_at,
       u.nombre AS cliente_nombre,
       u.correo AS cliente_correo,
@@ -66,7 +69,10 @@ export const obtenerMisFacturas = async (usuario, filtros = {}) => {
       f.concepto,
       f.fecha_emision,
       f.fecha_vencimiento,
-      f.estado
+      f.estado,
+      f.pago_avisado_en,
+      f.pago_nota,
+      f.pago_rechazo
     FROM facturas f
     INNER JOIN clientes c ON c.id = f.cliente_id
     WHERE c.usuario_id = @param0
@@ -96,7 +102,11 @@ const DETALLE = `
       f.fecha_emision,
       f.fecha_vencimiento,
       f.estado,
+      f.pago_avisado_en,
+      f.pago_nota,
+      f.pago_rechazo,
       f.created_at,
+      c.usuario_id,
       u.nombre AS cliente_nombre,
       u.correo AS cliente_correo,
       u.telefono AS cliente_telefono,
@@ -168,7 +178,7 @@ export const insertar = ({ numero, clienteId, planId, monto, emision, vencimient
     `, [numero, clienteId, planId, monto, emision, vencimiento, periodo, concepto, estado]);
 };
 
-export const notificarPublicacion = (cliente, factura, periodoTexto, montoFormateado, q = query) => {
+export const notificarCliente = (usuarioId, titulo, mensaje, q = query) => {
   return q(`
     INSERT INTO notificaciones
     (
@@ -184,16 +194,85 @@ export const notificarPublicacion = (cliente, factura, periodoTexto, montoFormat
       @param1,
       @param2
     )
-    `, [cliente.usuario_id, "Nueva factura disponible", `Tu factura ${factura.numero}${periodoTexto} ya está disponible por $${montoFormateado}.`]);
+    `, [usuarioId, titulo, mensaje]);
 };
 
+export const notificarAdministradores = (titulo, mensaje, q = query) => {
+  return q(`
+    INSERT INTO notificaciones
+    (
+      usuario_id,
+      noticia_id,
+      titulo,
+      mensaje
+    )
+    SELECT
+      id,
+      NULL,
+      @param0,
+      @param1
+    FROM usuarios
+    WHERE rol = 'admin' AND estado = TRUE
+    `, [titulo, mensaje]);
+};
+
+// Si vuelve a quedar por pagar, lo que se avisó antes ya no vale.
+const SIN_AVISO = "pago_avisado_en = NULL, pago_nota = NULL, pago_rechazo = NULL";
+
 export const actualizarEstado = (nuevoEstado, numero) => {
+  const cerrada = ["pagada", "anulada"].includes(nuevoEstado);
   return query(`
     UPDATE facturas
     SET
       estado = @param0,
+      ${cerrada ? "" : `${SIN_AVISO},`}
       updated_at = NOW()
     WHERE numero = @param1
     RETURNING *
     `, [nuevoEstado, numero]);
+};
+
+// Las tres devuelven algo solo si la factura seguía como se esperaba: así dos
+// avisos o dos respuestas al mismo tiempo no valen por dos.
+export const avisarPago = (numero, nota, q = query) => {
+  return q(`
+    UPDATE facturas
+    SET
+      pago_avisado_en = NOW(),
+      pago_nota = @param0,
+      pago_rechazo = NULL,
+      updated_at = NOW()
+    WHERE numero = @param1
+      AND estado IN ('pendiente', 'vencida')
+      AND pago_avisado_en IS NULL
+    RETURNING numero
+    `, [nota, numero]);
+};
+
+export const confirmarPago = (numero, q = query) => {
+  return q(`
+    UPDATE facturas
+    SET
+      estado = 'pagada',
+      updated_at = NOW()
+    WHERE numero = @param0
+      AND estado IN ('pendiente', 'vencida')
+      AND pago_avisado_en IS NOT NULL
+    RETURNING numero
+    `, [numero]);
+};
+
+export const rechazarPago = (numero, motivo, q = query) => {
+  return q(`
+    UPDATE facturas
+    SET
+      pago_avisado_en = NULL,
+      pago_nota = NULL,
+      pago_rechazo = @param0,
+      updated_at = NOW()
+    WHERE numero = @param1
+      AND estado IN ('pendiente', 'vencida')
+      AND pago_avisado_en IS NOT NULL
+    RETURNING numero
+    `, [motivo, numero]);
 };

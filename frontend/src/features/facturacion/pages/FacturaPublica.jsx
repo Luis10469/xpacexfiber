@@ -7,8 +7,10 @@ import useDatos from '../../../shared/hooks/useDatos.js';
 import { fecha, pesos } from '../../../shared/utils/formato.js';
 import AvisarPago from '../components/AvisarPago.jsx';
 import ComoPagar from '../components/ComoPagar.jsx';
+import ContactoPago from '../components/ContactoPago.jsx';
 import EstadoFactura from '../components/EstadoFactura.jsx';
-import { estadoVisible } from '../utils/facturas.js';
+import PagoAvisado from '../components/PagoAvisado.jsx';
+import { seDebe } from '../utils/facturas.js';
 import { urlPdf } from '../utils/urlPdf.js';
 
 const SIN_FACTURA = {
@@ -46,7 +48,9 @@ const Esperando = () => {
 /** La factura que abre el enlace de WhatsApp o del correo, sin ingresar. */
 const FacturaPublica = () => {
   const { codigo } = useParams();
-  const { datos, error, recargar } = useDatos(`/facturas/publica/${encodeURIComponent(codigo)}`);
+  const ruta = `/facturas/publica/${encodeURIComponent(codigo)}`;
+  const { datos, error, recargar } = useDatos(ruta);
+  const [avisando, setAvisando] = useState(false);
   useSinBuscadores();
 
   const aviso = SIN_FACTURA[error?.response?.status];
@@ -61,7 +65,7 @@ const FacturaPublica = () => {
   }
 
   const { factura, empresa } = datos || {};
-  const debe = factura && ['pendiente', 'vencida'].includes(estadoVisible(factura));
+  const debe = factura && seDebe(factura);
 
   return (
     <div className="max-w-xl mx-auto px-5 py-10 md:py-16">
@@ -76,6 +80,7 @@ const FacturaPublica = () => {
               <p className="text-3xl font-semibold tracking-tight">{pesos(factura.monto)}</p>
               <EstadoFactura factura={factura} />
             </div>
+            <PagoAvisado factura={factura} />
             <dl className="grid grid-cols-2 gap-x-6 gap-y-4">
               {[
                 ['Cliente', factura.cliente_nombre],
@@ -93,12 +98,25 @@ const FacturaPublica = () => {
                 ))}
             </dl>
             {debe && empresa.formas_pago && <ComoPagar texto={empresa.formas_pago} />}
-            <div className="flex flex-wrap gap-3 mt-6">
-              <Boton href={urlPdf(codigo)} target="_self">
-                <Download size={16} /> Descargar PDF
-              </Boton>
-              {debe && <AvisarPago factura={factura} empresa={empresa} variante="secundario" />}
-            </div>
+            {avisando ? (
+              <AvisarPago
+                className="mt-6 pt-5 border-t border-linea"
+                ruta={`${ruta}/pago`}
+                onVolver={() => setAvisando(false)}
+                onAvisado={async () => {
+                  await recargar();
+                  setAvisando(false);
+                }}
+              />
+            ) : (
+              <div className="flex flex-wrap gap-3 mt-6">
+                {debe && <Boton onClick={() => setAvisando(true)}>Ya pagué</Boton>}
+                <ContactoPago factura={factura} empresa={empresa} variante={debe ? 'secundario' : 'primario'} />
+                <Boton variante={['pagada', 'anulada'].includes(factura.estado) ? 'primario' : 'secundario'} href={urlPdf(codigo)} target="_self">
+                  <Download size={16} /> Descargar PDF
+                </Boton>
+              </div>
+            )}
           </div>
         </>
       )}

@@ -205,3 +205,22 @@ mías, el usuario puede corregirlas:**
 
 Decisiones mías, el usuario puede corregirlas: 90 días de enlace; una factura anulada solo se descarga; el PDF no
 reemplaza la factura electrónica de la DIAN.
+
+## El cliente marca la factura como pagada (agregado el 25 dic, pedido del usuario)
+
+Mientras llega la pasarela de pagos:
+
+- El cliente toca **Ya pagué** y, si quiere, escribe cómo pagó. La factura queda **Por confirmar**: deja de salir como
+  deuda, pero no cuenta como cobrada hasta que la administración responda.
+- Se puede desde su cuenta o desde el enlace de la factura, sin ingresar. La foto del comprobante va por WhatsApp.
+- A cada administrador le llega un aviso. En Resumen sale cuántos pagos hay por confirmar y en Facturación tienen su
+  pestaña, que se abre primero cuando hay alguno.
+- **Confirmar pago** la deja pagada. **No llegó el pago** la devuelve a por pagar, con un motivo opcional. En los dos
+  casos le llega el aviso al cliente; el motivo también queda en la factura, para quien solo usa el enlace.
+- **Deshacer el pago** la deja por pagar y sin el aviso anterior.
+- En Resumen, "facturas vencidas" ahora abre la pestaña de vencidas, y una factura que vence hoy ya no cuenta como vencida
+  desde las 7 de la noche (el servidor usa otra hora).
+
+Decisiones mías, el usuario puede corregirlas: la nota es opcional; no se guardan fotos en la app; una factura vencida con
+el pago avisado se ve por confirmar y no vencida. Cuando llegue la pasarela, esto sigue sirviendo para transferencias y
+efectivo.

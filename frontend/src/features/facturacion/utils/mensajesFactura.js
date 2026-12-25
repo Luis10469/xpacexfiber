@@ -1,11 +1,12 @@
 import { fecha, pesos } from '../../../shared/utils/formato.js';
-import { estadoVisible } from './facturas.js';
+import { estadoVisible, seDebe } from './facturas.js';
 
 const situacion = (factura) => {
   const valor = pesos(factura.monto);
   const vence = factura.fecha_vencimiento && fecha(factura.fecha_vencimiento);
   const estado = estadoVisible(factura);
   if (estado === 'pagada') return `por ${valor} ya está pagada.`;
+  if (estado === 'por_confirmar') return `por ${valor} tiene el pago por confirmar.`;
   if (estado === 'vencida') return `por ${valor} ${vence ? `venció el ${vence}` : 'está vencida'}.`;
   return `es de ${valor}${vence ? ` y vence el ${vence}` : ''}.`;
 };
@@ -22,22 +23,22 @@ export const mensajeAlCliente = (factura, enlace) => conEnlace(`Hola, ${factura.
 export const mensajeParaCompartir = (factura, enlace) => conEnlace('Mi', factura, enlace);
 
 /**
- * Lo que sigue para quien debe la factura: si ya se ve cómo pagar, mandar el
- * comprobante; si no, preguntar. `ticket` es lo mismo para quien no usa WhatsApp.
+ * Lo que el cliente le escribe a la empresa sobre el pago: el comprobante, si ya
+ * avisó que pagó; o cómo se paga, si no está a la vista. `ticket` es lo mismo para
+ * quien no usa WhatsApp; el comprobante no lo tiene porque ahí no van fotos.
  */
-export const avisoDePago = (factura, { whatsapp, formas_pago: formas }) => {
+export const contactoDePago = (factura, { whatsapp, formas_pago: formas }) => {
   const cual = `la factura ${factura.numero}`;
   const valor = pesos(factura.monto);
-  const ticket = (asunto, descripcion) => ({ asunto: `${asunto} ${cual}`, categoria: 'Facturación', descripcion });
-  return formas
-    ? {
-        boton: whatsapp ? 'Enviar el comprobante' : 'Avisar que pagué',
-        mensaje: `Hola, ya pagué ${cual} por ${valor}. Aquí va el comprobante.`,
-        ticket: ticket('Ya pagué', 'Pagué por: '),
-      }
-    : {
-        boton: 'Preguntar cómo pagar',
-        mensaje: `Hola, quiero pagar ${cual} por ${valor}. ¿Cómo la pago?`,
-        ticket: ticket('Quiero pagar', '¿Cómo la pago?'),
-      };
+  if (estadoVisible(factura) === 'por_confirmar' && whatsapp) {
+    return { boton: 'Enviar el comprobante', mensaje: `Hola, ya pagué ${cual} por ${valor}. Aquí va el comprobante.` };
+  }
+  if (seDebe(factura) && !formas) {
+    return {
+      boton: 'Preguntar cómo pagar',
+      mensaje: `Hola, quiero pagar ${cual} por ${valor}. ¿Cómo la pago?`,
+      ticket: { asunto: `Quiero pagar ${cual}`, categoria: 'Facturación', descripcion: '¿Cómo la pago?' },
+    };
+  }
+  return null;
 };

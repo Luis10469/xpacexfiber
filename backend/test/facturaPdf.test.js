@@ -67,6 +67,17 @@ for (const [estado, ahora, dice] of [
   });
 }
 
+test('con el pago avisado dice «Por confirmar», sin cobrarla ni darla por pagada, aunque ya haya vencido', async () => {
+  for (const ahora of [ANTES, new Date('2026-12-20T15:00:00Z')]) {
+    const { texto, paginas } = await crear({ pago_avisado_en: '2026-12-04T15:00:00Z' }, empresa, ahora);
+    assert.equal(paginas, 1);
+    assert.match(texto, /Por confirmar/);
+    assert.match(texto, /Cuando confirmemos el pago, descárgala otra vez/);
+    assert.doesNotMatch(texto, /Por pagar|Vencida|Pagada|Nequi|Cuando la pagues/);
+  }
+  assert.match((await crear({ estado: 'pagada', pago_avisado_en: '2026-12-04T15:00:00Z' })).texto, /Pagada/);
+});
+
 test('los caracteres que la letra del PDF no tiene se quitan sin dañar el resto', async () => {
   const { texto } = await crear({ cliente_nombre: 'Jose\u0301 \u{1F600} Pen\u0303a', concepto: 'Internet \u4e2d «Hogar»' });
   assert.match(texto, /José Peña/);

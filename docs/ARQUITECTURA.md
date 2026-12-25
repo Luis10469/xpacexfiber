@@ -54,7 +54,7 @@ Los errores de negocio explícitos se representan con `errors/AppError.js`. Los 
 | `dashboard` | `/api/dashboard` | Contadores administrativos |
 | `loginLogs` | `/api/login-logs` | Registro y consulta de accesos |
 | `tickets` | `/api/tickets` | Tickets, mensajes, historial y retención |
-| `facturas` | `/api/facturas` | Publicación, consulta, estado, PDF, envío por correo y enlace público de facturas |
+| `facturas` | `/api/facturas` | Publicación, consulta, estado, PDF, envío por correo, enlace público y pagos avisados por el cliente |
 | `noticias` | `/api/noticias` | Publicación y notificaciones por destinatario |
 | `reportes` | `/api/reportes` | Indicadores y series para gráficas |
 
@@ -130,4 +130,4 @@ La separación de archivos no valida por sí sola la ejecución de SQL Server, e
 - El JWT sigue almacenado en `localStorage`; no hay revocación centralizada de sesiones.
 - La retención sigue realizando resumen y borrado en operaciones separadas y se inicia por cada proceso del servidor.
 - El bundle del frontend conserva la advertencia de Vite por superar 500 kB. La carga diferida por rutas se puede abordar por separado.
-- El medidor de velocidad es una simulación y la facturación mensual automática continúa sin activarse.
+- La facturación mensual automática continúa sin activarse.

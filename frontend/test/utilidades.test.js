@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { panelDe } from '../src/shared/utils/rutas.js';
 import { hoyISO, mesCorto, sumarDias } from '../src/shared/utils/fechas.js';
-import { buscarFacturas, deuda, estadoVisible } from '../src/features/facturacion/utils/facturas.js';
+import { buscarFacturas, deuda, estadoVisible, porConfirmar } from '../src/features/facturacion/utils/facturas.js';
 import { aMbps, mbpsDelPlan, mediana, textoMbps } from '../src/features/servicio/utils/velocidad.js';
 import { describirNavegador } from '../src/features/auditoria/utils/navegador.js';
 import { escalaLimpia } from '../src/features/reportes/utils/escala.js';
@@ -11,7 +11,7 @@ import { fecha, fechaConHora, pesosCortos } from '../src/shared/utils/formato.js
 import { estadoServicio } from '../src/features/clientes/utils/estadoServicio.js';
 import { numeroWhatsapp } from '../src/shared/utils/whatsapp.js';
 import { mensajeCliente, saludoEquipo } from '../src/features/tickets/utils/mensajesWhatsapp.js';
-import { avisoDePago, mensajeAlCliente, mensajeParaCompartir } from '../src/features/facturacion/utils/mensajesFactura.js';
+import { contactoDePago, mensajeAlCliente, mensajeParaCompartir } from '../src/features/facturacion/utils/mensajesFactura.js';
 
 test('cada rol entra a su propio panel', () => {
   assert.equal(panelDe('admin'), '/admin');
@@ -40,6 +40,23 @@ test('la deuda suma lo pendiente y lo vencido, y deja fuera lo pagado y lo anula
   assert.equal(d.facturas.length, 2);
   assert.equal(d.vencidas, 1);
   assert.equal(d.primera.monto, 50000, 'primero la que venció antes');
+});
+
+const avisada = (...datos) => ({ ...factura(...datos), pago_avisado_en: '2026-12-05T15:00:00Z' });
+
+test('con el pago avisado queda por confirmar, aunque ya haya vencido; cuando se confirma, pagada', () => {
+  for (const [estado, vence] of [['pendiente', manana], ['pendiente', ayer], ['vencida', ayer]]) {
+    assert.equal(estadoVisible(avisada(estado, vence)), 'por_confirmar');
+  }
+  for (const estado of ['pagada', 'anulada']) assert.equal(estadoVisible(avisada(estado, ayer)), estado);
+});
+
+test('lo que está por confirmar no es deuda y se cuenta aparte', () => {
+  const lista = [avisada('pendiente', ayer), avisada('vencida', ayer, 20000), factura('pendiente', manana, 50000), avisada('pagada', ayer)];
+  assert.equal(deuda(lista).total, 50000);
+  assert.equal(deuda(lista).vencidas, 0);
+  assert.deepEqual(porConfirmar(lista), { total: 100000, cuantas: 2 });
+  assert.deepEqual(porConfirmar([factura('pagada', ayer)]), { total: 0, cuantas: 0 });
 });
 
 test('sin deudas el total es cero y no hay próxima factura', () => {
@@ -170,23 +187,29 @@ test('el mensaje con la factura dice cuánto es, cuándo vence y termina en el e
 test('el mensaje no cobra lo que ya se pagó ni inventa fechas', () => {
   const dice = (cambios) => conEspacios(mensajeAlCliente({ ...enviada, ...cambios }, ENLACE)).split('\n')[0];
   assert.equal(dice({ estado: 'pagada' }), 'Hola, Ana. Tu factura FAC-01080 de SPEFIBER (Diciembre 2026) por $ 80.000 ya está pagada.');
+  assert.equal(dice({ pago_avisado_en: '2026-12-05T15:00:00Z' }), 'Hola, Ana. Tu factura FAC-01080 de SPEFIBER (Diciembre 2026) por $ 80.000 tiene el pago por confirmar.');
   assert.equal(dice({ fecha_vencimiento: '2020-01-05' }), 'Hola, Ana. Tu factura FAC-01080 de SPEFIBER (Diciembre 2026) por $ 80.000 venció el 5 ene 2020.');
   assert.equal(dice({ estado: 'vencida', fecha_vencimiento: null }), 'Hola, Ana. Tu factura FAC-01080 de SPEFIBER (Diciembre 2026) por $ 80.000 está vencida.');
   assert.equal(dice({ fecha_vencimiento: null, periodo: null }), 'Hola, Ana. Tu factura FAC-01080 de SPEFIBER es de $ 80.000.');
 });
 
-test('con las formas de pago a la vista se ofrece mandar el comprobante; sin ellas, preguntar cómo se paga', () => {
-  const con = avisoDePago(enviada, { whatsapp: '573001234567', formas_pago: 'Nequi' });
-  assert.equal(con.boton, 'Enviar el comprobante');
-  assert.equal(conEspacios(con.mensaje), 'Hola, ya pagué la factura FAC-01080 por $ 80.000. Aquí va el comprobante.');
-  const sin = avisoDePago(enviada, { whatsapp: '573001234567', formas_pago: null });
-  assert.equal(sin.boton, 'Preguntar cómo pagar');
-  assert.equal(conEspacios(sin.mensaje), 'Hola, quiero pagar la factura FAC-01080 por $ 80.000. ¿Cómo la pago?');
-  // Por un ticket no se puede mandar la foto: ahí se avisa.
-  const ticket = avisoDePago(enviada, { formas_pago: 'Nequi' });
-  assert.equal(ticket.boton, 'Avisar que pagué');
-  assert.equal(ticket.ticket.asunto, 'Ya pagué la factura FAC-01080');
-  assert.equal(ticket.ticket.categoria, 'Facturación');
+test('al cliente se le ofrece preguntar cómo pagar si no está a la vista, y mandar el comprobante cuando ya avisó', () => {
+  const whatsapp = '573001234567';
+  const yaAviso = { ...enviada, pago_avisado_en: '2026-12-05T15:00:00Z' };
+
+  const pregunta = contactoDePago(enviada, { whatsapp, formas_pago: null });
+  assert.equal(pregunta.boton, 'Preguntar cómo pagar');
+  assert.equal(conEspacios(pregunta.mensaje), 'Hola, quiero pagar la factura FAC-01080 por $ 80.000. ¿Cómo la pago?');
+  assert.equal(pregunta.ticket.asunto, 'Quiero pagar la factura FAC-01080');
+  assert.equal(pregunta.ticket.categoria, 'Facturación');
+  assert.equal(contactoDePago(enviada, { whatsapp, formas_pago: 'Nequi' }), null, 'ya se ve cómo pagar');
+
+  const comprobante = contactoDePago(yaAviso, { whatsapp, formas_pago: null });
+  assert.equal(comprobante.boton, 'Enviar el comprobante');
+  assert.equal(conEspacios(comprobante.mensaje), 'Hola, ya pagué la factura FAC-01080 por $ 80.000. Aquí va el comprobante.');
+  assert.equal(comprobante.ticket, undefined, 'por un ticket no se puede mandar la foto');
+
+  for (const estado of ['pagada', 'anulada']) assert.equal(contactoDePago({ ...enviada, estado }, { whatsapp }), null);
 });
 
 test('una factura se encuentra por su número, completo o por partes, como lo escriban', () => {

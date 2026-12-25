@@ -6,7 +6,9 @@ import { obtenerUrlFrontend } from '../../config/frontend.js';
 import { correoDisponible, sendMail } from '../../config/mail.js';
 import facturaTemplate from '../../templates/facturas/facturaTemplate.js';
 import { codigoDeFactura, leerCodigoDeFactura } from '../../utils/enlaceFactura.js';
+import { estadoVisible } from '../../utils/estadoFactura.js';
 import { esFechaISO } from '../../utils/fechas.js';
+import { pesos } from '../../utils/formato.js';
 import { crearNumeroFactura } from '../../utils/numeroFactura.js';
 const ESTADOS_VALIDOS = ["pendiente", "pagada", "vencida", "anulada"];
 
@@ -85,7 +87,12 @@ export const crearFactura = async (adminId, datos) => {
     }, q);
     const montoFormateado = montoNumerico.toLocaleString("es-CO");
     const periodoTexto = periodoLimpio ? ` correspondiente a ${periodoLimpio}` : "";
-    await repository.notificarPublicacion(cliente, nueva, periodoTexto, montoFormateado, q);
+    await repository.notificarCliente(
+      cliente.usuario_id,
+      "Nueva factura disponible",
+      `Tu factura ${nueva.numero}${periodoTexto} ya está disponible por $${montoFormateado}.`,
+      q
+    );
     return nueva;
   });
   return {
@@ -165,13 +172,17 @@ const facturaDelEnlace = async (codigo) => {
   return factura;
 };
 
-/** Lo que ve quien abre el enlace. No lleva correo, teléfono ni dirección: el enlace se puede reenviar. */
+/** Lo que ve quien abre el enlace. No lleva correo, teléfono, dirección ni la nota del pago: el enlace se puede reenviar. */
 export const obtenerFacturaPublica = async (codigo) => {
   const {
-    numero, cliente_nombre, codigo_contrato, concepto, periodo, monto, fecha_emision, fecha_vencimiento, estado
+    numero, cliente_nombre, codigo_contrato, concepto, periodo, monto, fecha_emision, fecha_vencimiento, estado,
+    pago_avisado_en, pago_rechazo
   } = await facturaDelEnlace(codigo);
   return {
-    factura: { numero, cliente_nombre, codigo_contrato, concepto, periodo, monto, fecha_emision, fecha_vencimiento, estado },
+    factura: {
+      numero, cliente_nombre, codigo_contrato, concepto, periodo, monto, fecha_emision, fecha_vencimiento, estado,
+      pago_avisado_en, pago_rechazo
+    },
     empresa: await obtenerEmpresa()
   };
 };
@@ -179,4 +190,75 @@ export const obtenerFacturaPublica = async (codigo) => {
 export const obtenerPdf = async (codigo) => {
   const factura = await facturaDelEnlace(codigo);
   return { nombre: nombrePdf(factura), contenido: await crearPdfFactura(factura, await obtenerEmpresa()) };
+};
+
+const MAXIMO_NOTA = 200;
+
+/** Un texto opcional en un solo renglón; null si lo dejaron vacío. */
+const textoCorto = (valor, cual) => {
+  if (valor === undefined || valor === null) return null;
+  const limpio = typeof valor === "string" && valor.replace(/[\s\p{Cc}]+/gu, " ").trim();
+  if (limpio === false || limpio.length > MAXIMO_NOTA) {
+    throw new AppError(400, `${cual} puede tener hasta ${MAXIMO_NOTA} letras.`);
+  }
+  return limpio || null;
+};
+
+const NADA_QUE_AVISAR = {
+  por_confirmar: "Ya avisaste este pago. Falta que lo confirmemos.",
+  pagada: "Esta factura ya está pagada.",
+  anulada: "Esta factura está anulada. No hay nada que pagar."
+};
+
+/** El aviso no la da por pagada: queda por confirmar hasta que un administrador responda. */
+const registrarAviso = async (nota, factura) => {
+  const motivo = NADA_QUE_AVISAR[estadoVisible(factura)];
+  if (motivo) {
+    throw new AppError(409, motivo);
+  }
+  const { numero, cliente_nombre, monto } = factura;
+  await repository.enTransaccion(async (q) => {
+    const [avisada] = await repository.avisarPago(numero, nota, q);
+    if (!avisada) {
+      throw new AppError(409, "Esta factura acaba de cambiar. Actualiza la página.");
+    }
+    await repository.notificarAdministradores(
+      "Pago por confirmar",
+      `${cliente_nombre} avisó que pagó la factura ${numero} por ${pesos(monto)}.${nota ? ` Dice: ${nota}` : ""}`,
+      q
+    );
+  });
+};
+
+export const avisarPago = async (numero, usuario, nota) =>
+  registrarAviso(textoCorto(nota, "La nota"), await obtenerFactura(numero, usuario));
+
+export const avisarPagoDelEnlace = async (codigo, nota) =>
+  registrarAviso(textoCorto(nota, "La nota"), await facturaDelEnlace(codigo));
+
+/** La respuesta del administrador a un pago avisado: llegó o no llegó. */
+export const responderPago = async (numero, { recibido, motivo }) => {
+  if (typeof recibido !== "boolean") {
+    throw new AppError(400, "Falta decir si el pago llegó.");
+  }
+  const porque = textoCorto(motivo, "El motivo") || "No nos aparece el pago.";
+  const [factura] = await repository.buscarPorNumero(numero);
+  if (!factura) {
+    throw new AppError(404, "Factura no encontrada.");
+  }
+  const yaNoEspera = new AppError(409, "Este pago ya no está por confirmar. Actualiza la página.");
+  if (estadoVisible(factura) !== "por_confirmar") {
+    throw yaNoEspera;
+  }
+  const cual = `tu factura ${numero} por ${pesos(factura.monto)}`;
+  const [titulo, mensaje] = recibido
+    ? ["Pago confirmado", `Recibimos el pago de ${cual}. Ya está pagada.`]
+    : ["No pudimos confirmar tu pago", `No pudimos confirmar el pago de ${cual}. Revísalo y avísanos de nuevo. Motivo: ${porque}`];
+  await repository.enTransaccion(async (q) => {
+    const [cambiada] = recibido ? await repository.confirmarPago(numero, q) : await repository.rechazarPago(numero, porque, q);
+    if (!cambiada) {
+      throw yaNoEspera;
+    }
+    await repository.notificarCliente(factura.usuario_id, titulo, mensaje, q);
+  });
 };

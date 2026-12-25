@@ -5,9 +5,10 @@ import useAlVolver from '../../../shared/hooks/useAlVolver.js';
 import EncabezadoPagina from '../../../shared/components/UI/EncabezadoPagina.jsx';
 import ErrorCarga from '../../../shared/components/UI/ErrorCarga.jsx';
 import { fecha, fechaConHora, pesos } from '../../../shared/utils/formato.js';
+import { plural } from '../../../shared/utils/texto.js';
 import { useAuth } from '../../auth/context/AuthContext.jsx';
 import EstadoCliente from '../../clientes/components/EstadoCliente.jsx';
-import { deuda, estadoVisible } from '../../facturacion/utils/facturas.js';
+import { deuda, estadoVisible, porConfirmar } from '../../facturacion/utils/facturas.js';
 import TipoAviso from '../../noticias/components/TipoAviso.jsx';
 import { estaAbierto } from '../../tickets/components/EstadoTicket.jsx';
 import useMiServicio from '../hooks/useMiServicio.js';
@@ -40,11 +41,16 @@ const Tarjeta = ({ titulo, lateral, lectura, pie, children }) => (
 
 const Pagos = ({ facturas }) => {
   const debe = deuda(facturas);
+  const avisado = porConfirmar(facturas);
   if (!debe.primera) {
     return (
       <>
-        <Cifra>Al día</Cifra>
-        <p className="text-sm text-suave mt-1">No tienes facturas por pagar.</p>
+        <Cifra>{avisado.cuantas ? 'Por confirmar' : 'Al día'}</Cifra>
+        <p className="text-sm text-suave mt-1">
+          {avisado.cuantas
+            ? `Avisaste que pagaste ${pesos(avisado.total)}. Te decimos cuando lo confirmemos.`
+            : 'No tienes facturas por pagar.'}
+        </p>
       </>
     );
   }
@@ -59,6 +65,9 @@ const Pagos = ({ facturas }) => {
           ? 'Por pagar'
           : `${varias ? 'La primera ' : ''}${vencida ? 'venció' : 'vence'} el ${fecha(debe.primera.fecha_vencimiento)}`.replace(/^v/, 'V')}
       </p>
+      {avisado.cuantas > 0 && (
+        <p className="text-sm text-suave mt-1">Además, {plural(avisado.cuantas, 'pago', 'pagos')} por confirmar.</p>
+      )}
     </>
   );
 };
@@ -94,7 +103,7 @@ const Avisos = () => {
         {datos.notificaciones.map((n) => (
           <li key={n.id} className="px-5 py-4">
             <p className="flex items-start justify-between gap-3 font-semibold">{n.titulo} <TipoAviso tipo={n.tipo} /></p>
-            <p className="text-sm text-suave mt-0.5 line-clamp-2">{n.mensaje}</p>
+            <p className="text-sm text-suave mt-0.5 line-clamp-2 break-words">{n.mensaje}</p>
             <p className="text-xs text-tenue mt-1.5">{fechaConHora(n.created_at)}</p>
           </li>
         ))}

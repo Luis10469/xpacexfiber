@@ -6,10 +6,12 @@ import { fechaCorta, pesos } from "../../utils/formato.js";
 const resumen = (factura) => {
   const cual = factura.periodo ? `Tu factura de ${escapeHtml(factura.periodo)}` : "Tu factura";
   const valor = pesos(factura.monto);
+  const estado = estadoVisible(factura);
+  if (estado === "por_confirmar") return `${cual} es de ${valor} y falta confirmar el pago que avisaste.`;
   if (!seDebe(factura)) return `${cual} por ${valor} ya está pagada.`;
   if (!factura.fecha_vencimiento) return `${cual} es de ${valor}.`;
   const vence = fechaCorta(factura.fecha_vencimiento);
-  return estadoVisible(factura) === "vencida" ? `${cual} por ${valor} venció el ${vence}.` : `${cual} es de ${valor} y vence el ${vence}.`;
+  return estado === "vencida" ? `${cual} por ${valor} venció el ${vence}.` : `${cual} es de ${valor} y vence el ${vence}.`;
 };
 
 /** Correo con el que llega una factura; el PDF va adjunto. */

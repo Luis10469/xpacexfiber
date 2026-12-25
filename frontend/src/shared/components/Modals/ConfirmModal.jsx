@@ -4,7 +4,8 @@ import Boton from '../UI/Boton.jsx';
 /**
  * Confirmación antes de una acción. Conserva la API anterior
  * (open, title, message, subMessage, confirmText, cancelText, color, onConfirm, onCancel);
- * `color="red"` marca la acción como peligrosa. `icon` ya no se usa.
+ * `color="red"` marca la acción como peligrosa. `icon` ya no se usa. `children` va
+ * debajo del mensaje, por ejemplo para pedir un motivo.
  */
 const ConfirmModal = ({
   open,
@@ -17,6 +18,7 @@ const ConfirmModal = ({
   onConfirm,
   onCancel,
   cargando = false,
+  children,
 }) => (
   <Modal
     abierto={open}
@@ -34,6 +36,7 @@ const ConfirmModal = ({
   >
     {message && <p className="text-suave leading-relaxed">{message}</p>}
     {subMessage && <p className="text-sm text-tenue mt-3">{subMessage}</p>}
+    {children}
   </Modal>
 );
 

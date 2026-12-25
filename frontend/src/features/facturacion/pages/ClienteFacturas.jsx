@@ -11,19 +11,20 @@ import { fecha, pesos } from '../../../shared/utils/formato.js';
 import { plural } from '../../../shared/utils/texto.js';
 import EstadoFactura from '../components/EstadoFactura.jsx';
 import FacturaCliente from '../components/FacturaCliente.jsx';
-import { buscarFacturas, deuda, estadoVisible } from '../utils/facturas.js';
+import { buscarFacturas, deuda, estadoVisible, porConfirmar } from '../utils/facturas.js';
 
 const VACIO = {
-  deuda: 'Estás al día: no tienes facturas por pagar.',
+  deuda: 'No tienes facturas por pagar.',
   pagadas: 'Todavía no hay pagos registrados.',
   todas: 'No hay facturas.',
 };
 
-/** De lo que se debe importa cuándo vence; de lo demás, cuándo se emitió. */
+/** De lo que se debe importa cuándo vence; de lo avisado, cuándo se avisó; de lo demás, cuándo se emitió. */
 const fechaClave = (f) => {
   const estado = estadoVisible(f);
   if (estado === 'vencida') return `Venció ${fecha(f.fecha_vencimiento)}`;
   if (estado === 'pendiente') return f.fecha_vencimiento ? `Vence ${fecha(f.fecha_vencimiento)}` : '';
+  if (estado === 'por_confirmar') return `Pago avisado ${fecha(f.pago_avisado_en)}`;
   return f.fecha_emision ? `Emitida ${fecha(f.fecha_emision)}` : '';
 };
 
@@ -36,6 +37,7 @@ const ClienteFacturas = () => {
 
   const facturas = datos?.facturas;
   const debe = useMemo(() => deuda(facturas || []), [facturas]);
+  const avisadas = useMemo(() => porConfirmar(facturas || []).cuantas, [facturas]);
   const grupos = useMemo(
     () => ({
       todas: facturas || [],
@@ -46,6 +48,7 @@ const ClienteFacturas = () => {
   );
   const cargando = !facturas && !error;
   const visibles = buscarFacturas(grupos[pestana], busqueda);
+  const factura = facturas?.find((f) => f.numero === abierta);
 
   // Quien busca un número no sabe si ya la pagó: se busca en todas.
   const buscar = (texto) => {
@@ -66,11 +69,13 @@ const ClienteFacturas = () => {
             etiqueta="Por pagar"
             valor={pesos(debe.total)}
             detalle={
-              debe.facturas.length === 0
-                ? 'Estás al día'
-                : [plural(debe.facturas.length, 'factura', 'facturas'), debe.vencidas && plural(debe.vencidas, 'vencida', 'vencidas')]
-                    .filter(Boolean)
-                    .join(', ')
+              [
+                debe.facturas.length && plural(debe.facturas.length, 'factura', 'facturas'),
+                debe.vencidas && plural(debe.vencidas, 'vencida', 'vencidas'),
+                avisadas && plural(avisadas, 'pago por confirmar', 'pagos por confirmar'),
+              ]
+                .filter(Boolean)
+                .join(', ') || 'Estás al día'
             }
           />
           <Estadistica
@@ -111,8 +116,8 @@ const ClienteFacturas = () => {
                 <li key={f.numero}>
                   <button
                     type="button"
-                    onClick={() => setAbierta(f)}
-                    className="w-full text-left px-5 py-4 hover:bg-fondo transition-colors grid grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_96px_auto_18px] gap-x-4 gap-y-1 items-center"
+                    onClick={() => setAbierta(f.numero)}
+                    className="w-full text-left px-5 py-4 hover:bg-fondo transition-colors grid grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_108px_auto_18px] gap-x-4 gap-y-1 items-center"
                   >
                     <span className="min-w-0">
                       <span className="block font-semibold truncate">{f.periodo || f.concepto || 'Factura'}</span>
@@ -131,7 +136,7 @@ const ClienteFacturas = () => {
         </>
       )}
 
-      {abierta && <FacturaCliente factura={abierta} onCerrar={() => setAbierta(null)} />}
+      {factura && <FacturaCliente factura={factura} onCerrar={() => setAbierta(null)} onCambio={recargar} />}
     </div>
   );
 };

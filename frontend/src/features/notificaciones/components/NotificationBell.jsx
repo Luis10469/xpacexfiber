@@ -64,7 +64,7 @@ const NotificationBell = ({ notificaciones, noLeidas, marcarLeida, marcarTodas }
                       <p className={`text-sm ${n.leido ? 'text-suave' : 'font-semibold'}`}>{n.titulo}</p>
                       {!n.leido && <span className="mt-1.5 w-2 h-2 shrink-0 rounded-full bg-acento" aria-label="Sin leer" />}
                     </div>
-                    <p className="mt-1 text-sm text-suave line-clamp-2">{n.mensaje}</p>
+                    <p className="mt-1 text-sm text-suave line-clamp-2 break-words">{n.mensaje}</p>
                     <p className="mt-1.5 text-xs text-tenue">{fechaConHora(n.created_at)}</p>
                   </button>
                 </li>

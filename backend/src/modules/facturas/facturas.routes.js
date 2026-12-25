@@ -10,11 +10,14 @@ import {
   enviarFacturaPorCorreo,
   getFacturaPublica,
   getPdfPublico,
+  avisarPagoFactura,
+  avisarPagoPublico,
+  responderPagoFactura,
 } from "./facturas.controller.js";
 
 import { verifyToken } from "../../middleware/auth.js";
 import { checkRole } from "../../middleware/roles.js";
-import { limiteCorreoFactura, limiteFacturaPublica } from "../../middleware/rateLimit.js";
+import { limiteCorreoFactura, limiteEscritura, limiteFacturaPublica } from "../../middleware/rateLimit.js";
 
 const router = Router();
 
@@ -62,6 +65,12 @@ router.get(
   getPdfPublico
 );
 
+router.post(
+  "/publica/:codigo/pago",
+  limiteFacturaPublica,
+  avisarPagoPublico
+);
+
 // ======================================
 // ENVIAR O DESCARGAR (ADMIN O DUEÑO)
 // ======================================
@@ -77,6 +86,25 @@ router.post(
   verifyToken,
   limiteCorreoFactura,
   enviarFacturaPorCorreo
+);
+
+// ======================================
+// PAGO: LO AVISA EL CLIENTE Y LO RESPONDE EL ADMIN
+// ======================================
+
+router.post(
+  "/:numero/pago",
+  verifyToken,
+  checkRole("cliente"),
+  limiteEscritura,
+  avisarPagoFactura
+);
+
+router.put(
+  "/:numero/pago",
+  verifyToken,
+  checkRole("admin"),
+  responderPagoFactura
 );
 
 // ======================================

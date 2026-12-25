@@ -82,11 +82,24 @@ cuenta a los 5 fallos no depende de la dirección y no se vio afectado.
   dueño, número consecutivo…), alguna prueba falló en cada uno. En PostgreSQL local, 40 facturas publicadas a la vez que
   pedían el mismo número quedaron con 40 distintos.
 
+### 2.6 Agregado el 25 dic: el cliente avisa que pagó
+
+- **Avisar no es pagar.** El aviso no cambia el estado en la base: la factura sigue pendiente, no suma en Reportes y se ve
+  por confirmar. Solo un administrador la deja pagada (`PUT /api/facturas/:numero/pago`).
+- **Quién puede avisar:** el dueño, con sesión, o quien tenga el enlace firmado. Abrir el enlace no avisa nada: hace falta
+  tocar el botón. Lo que escribió el cliente no se muestra en el enlace, porque se puede reenviar.
+- **Sin repetidos.** Cada cambio exige en la misma instrucción SQL que la factura siga como se esperaba, así que dos avisos
+  o dos respuestas a la vez no valen por dos. Con el aviso puesto no se puede avisar otra vez: nadie llena de avisos a la
+  administración. Los avisos y el cambio van en una sola transacción.
+- **Pruebas:** servidor 274 de 274 y sitio 31 de 31. Con 16 daños a propósito, alguna prueba falló en cada uno. En PostgreSQL
+  local, de 50 avisos a la vez quedó uno, y de 30 respuestas a la vez valió una.
+- **Riesgo que queda:** un cliente puede avisar un pago que no hizo. Por eso se confirma mirando la cuenta, no la nota.
+
 ## 3. Compatibilidad y riesgos
 
 - **Al publicar, todos deben ingresar otra vez**, y los enlaces de recuperación ya enviados dejan de servir: los
   tokens viejos no llevan la huella.
-- Las migraciones `003` y `004` solo agregan: la versión anterior funciona igual con ellas.
+- Las migraciones `003`, `004` y `005` solo agregan: la versión anterior funciona igual con ellas.
 - `vite`, `react-router-dom` y `nodemailer` subieron de versión mayor. Por eso se repitieron todos los recorridos en
   navegador sobre el sitio ya compilado y se probó el envío contra un servidor de correo local.
 - **Para volver atrás:** revertir los commits de esta fecha y ejecutar `npm ci` en `backend` y `frontend`. La base no

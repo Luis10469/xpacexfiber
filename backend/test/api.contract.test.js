@@ -495,6 +495,7 @@ test('el resumen del administrador trae lo pendiente en una sola consulta', asyn
   respuestas = [[{
     clientes: 12, planes: 4, tickets: 9, zonas: 6, clientes_activos: 10, solicitudes_nuevas: 3,
     tickets_abiertos: 2, facturas_pendientes: 5, monto_pendiente: 400000, facturas_vencidas: 1, monto_vencido: 80000,
+    pagos_por_confirmar: 2, monto_por_confirmar: 160000,
   }]];
   const r = await request('/api/dashboard', { rol: 'admin' });
   assert.equal(r.status, 200);
@@ -502,6 +503,7 @@ test('el resumen del administrador trae lo pendiente en una sola consulta', asyn
   assert.deepEqual(r.body, {
     clientes: 12, planes: 4, tickets: 9, zonas: 6, clientes_activos: 10, solicitudes_nuevas: 3,
     tickets_abiertos: 2, facturas_pendientes: 5, monto_pendiente: 400000, facturas_vencidas: 1, monto_vencido: 80000,
+    pagos_por_confirmar: 2, monto_por_confirmar: 160000,
   });
 });
 
@@ -1510,4 +1512,181 @@ test('el estado de una factura se cambia por su número', async () => {
   assert.match(consultas[0].sql, /WHERE numero = @param1/);
   assert.deepEqual(consultas[0].params, ['pagada', NUMERO]);
   assert.equal((await cambiar('40')).status, 404);
+});
+
+// ---------- El cliente avisa que pagó y la empresa lo confirma ----------
+const AVISADA = { ...FACTURA, usuario_id: 71, pago_avisado_en: '2026-12-05T15:00:00Z', pago_nota: 'Nequi, ref. 123', pago_rechazo: null };
+const pasos = () => consultas.map(({ sql }) => sql.trim().split(/\s+/).slice(0, 3).join(' '));
+const conEspacios = (texto) => texto.replace(/\u00a0/g, ' ');
+const RUTAS_AVISO = [
+  ['su cuenta', `/api/facturas/${NUMERO}/pago`, { rol: 'cliente' }],
+  ['el enlace, sin ingresar', `${publica(codigoDeFactura(NUMERO))}/pago`, {}],
+];
+
+for (const [desde, ruta, opciones] of RUTAS_AVISO) {
+  const avisar = (body) => request(ruta, { ...opciones, method: 'POST', body });
+
+  test(`desde ${desde}, el cliente avisa que pagó: la factura no queda pagada y a los administradores les llega`, async () => {
+    respuestas = [[FACTURA], [], [{ numero: NUMERO }], [], []];
+    assert.equal((await avisar({ nota: '  Nequi,\n ref.\u0000 123 ', estado: 'pagada', monto: 1 })).status, 200);
+    assert.deepEqual(pasos(), ['SELECT f.numero, f.monto,', 'BEGIN', 'UPDATE facturas SET', 'INSERT INTO notificaciones', 'COMMIT']);
+    const [, , cambio, aviso] = consultas;
+    assert.deepEqual(cambio.params, ['Nequi, ref. 123', NUMERO]);
+    assert.doesNotMatch(cambio.sql, /estado =|pagada/);
+    assert.match(aviso.sql, /FROM usuarios\s+WHERE rol = 'admin' AND estado = TRUE/);
+    assert.deepEqual(aviso.params.map(conEspacios), [
+      'Pago por confirmar',
+      'Ana <b>Muñoz</b> avisó que pagó la factura FAC-01080 por $ 80.000. Dice: Nequi, ref. 123',
+    ]);
+  });
+
+  test(`desde ${desde}, la nota es opcional; si es muy larga o no es texto, se dice y no se guarda nada`, async () => {
+    for (const nota of ['x'.repeat(201), 5, {}, ['a']]) {
+      const r = await avisar({ nota });
+      assert.equal(r.status, 400);
+      assert.match(r.body.message, /200/);
+    }
+    assert.equal(consultas.length, 0);
+    for (const body of [undefined, {}, { nota: null }, { nota: '   ' }]) {
+      consultas = [];
+      respuestas = [[FACTURA], [], [{ numero: NUMERO }], [], []];
+      assert.equal((await avisar(body)).status, 200);
+      assert.equal(consultas[2].params[0], null);
+      assert.doesNotMatch(consultas[3].params[1], /Dice|null/);
+    }
+  });
+
+  test(`desde ${desde}, no se avisa dos veces ni se avisa el pago de una factura pagada o anulada`, async () => {
+    for (const [cambios, dice] of [
+      [{ pago_avisado_en: '2026-12-05T15:00:00Z' }, /Ya avisaste/],
+      [{ estado: 'pagada' }, /ya está pagada/],
+      [{ estado: 'anulada' }, /anulada/],
+    ]) {
+      consultas = [];
+      respuestas = [[{ ...FACTURA, ...cambios }]];
+      const r = await avisar({});
+      assert.equal(r.status, 409);
+      assert.match(r.body.message, dice);
+      assert.equal(consultas.length, 1);
+    }
+  });
+
+  test(`desde ${desde}, si otro aviso o el pago se registró en ese instante, no se repite el aviso`, async () => {
+    respuestas = [[FACTURA], [], [], []];
+    assert.equal((await avisar({})).status, 409);
+    assert.match(consultas[2].sql, /estado IN \('pendiente', 'vencida'\)\s+AND pago_avisado_en IS NULL/);
+    assert.equal(consultas.at(-1).sql, 'ROLLBACK');
+  });
+}
+
+test('solo el dueño de la factura avisa que la pagó', async () => {
+  const avisar = (opciones) => request(`/api/facturas/${NUMERO}/pago`, { method: 'POST', body: {}, ...opciones });
+  assert.equal((await avisar()).status, 401);
+  for (const rol of ['admin', 'tecnico']) assert.equal((await avisar({ rol })).status, 403);
+  assert.equal(consultas.length, 0);
+  respuestas = [[]];
+  assert.equal((await avisar({ rol: 'cliente' })).status, 404);
+  assert.match(consultas[0].sql, /c\.usuario_id = @param1/);
+  assert.deepEqual(consultas[0].params, [NUMERO, 71]);
+});
+
+test('con un enlace inventado o vencido no se avisa ningún pago', async () => {
+  for (const [codigo, estado] of [
+    ['fac-01080-abc-00000000000000000000000000000000', 404],
+    [codigoDeFactura(NUMERO, Date.now() - 91 * 86_400_000), 410],
+  ]) assert.equal((await request(`${publica(codigo)}/pago`, { method: 'POST', body: {} })).status, estado);
+  assert.equal(consultas.length, 0);
+});
+
+test('el enlace dice cuándo se avisó y por qué no se confirmó, pero no la nota: el enlace se puede reenviar', async () => {
+  respuestas = [[{ ...AVISADA, pago_rechazo: 'Llegaron $50.000' }], EMPRESA];
+  const { factura } = (await request(publica(codigoDeFactura(NUMERO)))).body;
+  assert.equal(factura.pago_avisado_en, AVISADA.pago_avisado_en);
+  assert.equal(factura.pago_rechazo, 'Llegaron $50.000');
+  assert.ok(!('pago_nota' in factura));
+  assert.ok(!('usuario_id' in factura));
+});
+
+const responderPago = (body, opciones = { rol: 'admin' }) => request(`/api/facturas/${NUMERO}/pago`, { method: 'PUT', body, ...opciones });
+
+test('el administrador confirma el pago: queda pagada y al cliente le llega', async () => {
+  respuestas = [[AVISADA], [], [{ numero: NUMERO }], [], []];
+  assert.equal((await responderPago({ recibido: true })).status, 200);
+  assert.deepEqual(pasos().slice(1), ['BEGIN', 'UPDATE facturas SET', 'INSERT INTO notificaciones', 'COMMIT']);
+  const [, , cambio, aviso] = consultas;
+  assert.match(cambio.sql, /estado = 'pagada'/);
+  assert.match(cambio.sql, /pago_avisado_en IS NOT NULL/);
+  assert.deepEqual(aviso.params.map((p) => (typeof p === 'string' ? conEspacios(p) : p)), [
+    71, 'Pago confirmado', 'Recibimos el pago de tu factura FAC-01080 por $ 80.000. Ya está pagada.',
+  ]);
+});
+
+test('si el pago no llegó, la factura vuelve a quedar por pagar y al cliente se le dice por qué', async () => {
+  for (const [motivo, guardado] of [
+    [' Llegaron  $50.000 ', 'Llegaron $50.000'],
+    [undefined, 'No nos aparece el pago.'],
+  ]) {
+    consultas = [];
+    respuestas = [[AVISADA], [], [{ numero: NUMERO }], [], []];
+    assert.equal((await responderPago({ recibido: false, motivo })).status, 200);
+    const [, , cambio, aviso] = consultas;
+    assert.match(cambio.sql, /pago_avisado_en = NULL/);
+    assert.doesNotMatch(cambio.sql, /estado = /);
+    assert.deepEqual(cambio.params, [guardado, NUMERO]);
+    assert.equal(aviso.params[0], 71);
+    assert.equal(aviso.params[1], 'No pudimos confirmar tu pago');
+    assert.match(conEspacios(aviso.params[2]), /FAC-01080 por \$ 80\.000/);
+    assert.ok(aviso.params[2].includes(guardado));
+  }
+});
+
+test('solo el administrador responde un pago, diciendo si llegó o no', async () => {
+  assert.equal((await responderPago({ recibido: true }, {})).status, 401);
+  for (const rol of ['cliente', 'tecnico']) assert.equal((await responderPago({ recibido: true }, { rol })).status, 403);
+  for (const body of [{}, { recibido: 'no' }, { recibido: 0 }, { recibido: false, motivo: 'x'.repeat(201) }]) {
+    assert.equal((await responderPago(body)).status, 400);
+  }
+  assert.equal(consultas.length, 0);
+});
+
+test('un pago que ya no está por confirmar no se confirma ni se rechaza', async () => {
+  for (const recibido of [true, false]) {
+    for (const cambios of [{ estado: 'pagada' }, { pago_avisado_en: null }, { estado: 'anulada' }]) {
+      consultas = [];
+      respuestas = [[{ ...AVISADA, ...cambios }]];
+      assert.equal((await responderPago({ recibido })).status, 409);
+      assert.equal(consultas.length, 1);
+    }
+    // Otro administrador respondió en ese instante.
+    respuestas = [[AVISADA], [], [], []];
+    assert.equal((await responderPago({ recibido })).status, 409);
+    assert.equal(consultas.at(-1).sql, 'ROLLBACK');
+  }
+  respuestas = [[]];
+  assert.equal((await responderPago({ recibido: true })).status, 404);
+});
+
+test('al dejar una factura por pagar de nuevo se borra el aviso anterior; al pagarla o anularla se conserva', async () => {
+  for (const [estado, borra] of [['pendiente', true], ['vencida', true], ['pagada', false], ['anulada', false]]) {
+    consultas = [];
+    respuestas = [[{ ...FACTURA, estado }]];
+    assert.equal((await request(`/api/facturas/${NUMERO}/estado`, { rol: 'admin', method: 'PUT', body: { estado } })).status, 200);
+    assert.equal(/pago_avisado_en = NULL, pago_nota = NULL, pago_rechazo = NULL/.test(consultas[0].sql), borra, estado);
+  }
+});
+
+test('el correo de una factura con el pago avisado no la cobra ni dice que ya está pagada', async () => {
+  respuestas = [[AVISADA], EMPRESA];
+  assert.equal((await enviarCorreo({ rol: 'admin' })).status, 200);
+  assert.match(correos[0].html, /falta confirmar el pago/);
+  assert.doesNotMatch(correos[0].html, /ya está pagada|Nequi 300|vence/i);
+});
+
+test('el administrador ve qué dijo el cliente al avisar; el cliente ve en qué va su aviso', async () => {
+  for (const [ruta, rol] of [['/api/facturas', 'admin'], ['/api/facturas/mias', 'cliente']]) {
+    consultas = [];
+    respuestas = [[]];
+    assert.equal((await request(ruta, { rol })).status, 200);
+    for (const columna of ['pago_avisado_en', 'pago_nota', 'pago_rechazo']) assert.match(consultas[0].sql, new RegExp(`f\\.${columna}`));
+  }
 });

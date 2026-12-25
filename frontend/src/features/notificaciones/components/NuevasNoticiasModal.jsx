@@ -22,7 +22,7 @@ const NuevasNoticiasModal = ({ open, notificaciones, marcarLeida, marcarTodas, o
         {noLeidas.map((n) => (
           <li key={n.id} className="py-4">
             <p className="font-semibold">{n.titulo}</p>
-            <p className="text-suave mt-1.5 whitespace-pre-line leading-relaxed">{n.mensaje}</p>
+            <p className="text-suave mt-1.5 whitespace-pre-line break-words leading-relaxed">{n.mensaje}</p>
             <div className="flex items-center justify-between gap-3 mt-3">
               <span className="text-xs text-tenue">{fechaConHora(n.created_at)}</span>
               {noLeidas.length > 1 && (
