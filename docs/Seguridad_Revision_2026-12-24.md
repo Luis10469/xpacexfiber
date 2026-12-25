@@ -1,15 +1,15 @@
 # Revisión de seguridad de toda la app: SPEFIBER internet
 
 **Fecha:** 24 de diciembre de 2026
-**Rama:** `feature/rediseno-spefiber` (cambios locales, sin publicar)
-**Alcance:** API, sitio, librerías, archivos del repositorio y su historial. De producción solo se leyeron
-las cabeceras públicas; no se tocó Render ni Neon.
+**Rama:** `feature/rediseno-spefiber`, publicada en Render el mismo día (`9dee90a`)
+**Alcance:** API, sitio, librerías, archivos del repositorio y su historial. Durante la revisión, de
+producción solo se leyeron las cabeceras públicas. Al publicar se aplicaron en Neon las migraciones `003` y `004`.
 **Continúa:** `Seguridad_Requisitos_Minimos_2026-12-19.md`
 
 ## 1. Resumen
 
 Se corrigieron 7 fallas graves (2.1), 11 puntos medios y menores (2.2) y las librerías con fallas conocidas (2.3).
-La sección 4 dice cómo se comprobó. **Producción sigue con la versión anterior** hasta que se publique esta rama.
+La sección 4 dice cómo se comprobó. Ya están publicadas. Al publicar apareció una más, en el límite de intentos (2.4).
 
 No se encontró inyección SQL (todas las consultas van con parámetros) ni código HTML inyectable en el sitio. Las
 claves que usa hoy la copia local no aparecen en los archivos, los documentos ni el historial de git; las de
@@ -53,11 +53,24 @@ producción no se cotejaron.
 los dos. Se actualizaron `nodemailer` (6 a 11), `vite` (5 a 6.4), `react-router-dom` (6 a 7), `axios` y otras. Se quitaron las que nadie usaba: `multer`,
 `swagger-jsdoc`, `swagger-ui-express`, `express-validator` y `nodemon` (Node ya trae `--watch`).
 
+### 2.4 Encontrado al publicar
+
+La API publicada contaba los intentos por la dirección de un intermediario interno de Render y no por la de la
+persona. Todas compartían esos contadores: 10 fallos de una podían dejar 15 minutos sin ingresar a las demás. En
+**Ingresos** quedaba guardada esa dirección interna. Pasaba también en la versión anterior. El bloqueo de cada
+cuenta a los 5 fallos no depende de la dirección y no se vio afectado.
+
+- **Evidencia:** dos envíos seguidos desde el mismo equipo gastaron contadores distintos, y el único ingreso
+  guardado en Neon tiene una dirección de red privada.
+- **Causa:** `trust proxy` confiaba en un intermediario y Render antepone tres (Cloudflare y dos de su red).
+- **Arreglo:** el valor por defecto en producción pasa a 3, con pruebas en `backend/test/proxy.test.js`. Con 1 o 2 se
+  confunde a las personas; con 4 cualquiera inventa su dirección y tiene intentos nuevos.
+
 ## 3. Compatibilidad y riesgos
 
 - **Al publicar, todos deben ingresar otra vez**, y los enlaces de recuperación ya enviados dejan de servir: los
   tokens viejos no llevan la huella.
-- No hay migración nueva. Sigue pendiente la `003` en Neon, de antes.
+- Las migraciones `003` y `004` solo agregan: la versión anterior funciona igual con ellas.
 - `vite`, `react-router-dom` y `nodemailer` subieron de versión mayor. Por eso se repitieron todos los recorridos en
   navegador sobre el sitio ya compilado y se probó el envío contra un servidor de correo local.
 - **Para volver atrás:** revertir los commits de esta fecha y ejecutar `npm ci` en `backend` y `frontend`. La base no
@@ -67,21 +80,30 @@ los dos. Se actualizaron `nodemailer` (6 a 11), `vite` (5 a 6.4), `react-router-
 
 | Prueba | Resultado |
 |---|---|
-| Pruebas del servidor | 202 de 202. De las 60 nuevas, 58 se vieron fallar antes del arreglo |
-| Pruebas del sitio | 20 de 20 |
+| Pruebas del servidor | 212 de 212 |
+| Pruebas del sitio | 24 de 24 |
 | 19 comprobaciones contra el servidor y PostgreSQL locales, con cuentas de prueba | Las 19 mostraban la falla antes; ahora ninguna |
 | Recorridos en navegador sobre el sitio compilado: administrador, técnico, cliente, público, contraseña y recuperación, WhatsApp | Sin errores |
 | 93 vistas a 320, 412 y 768 px de ancho | Ninguna se desborda |
 | Política de contenido | Un script insertado no corre, el envío a otro sitio se bloquea y la medición de velocidad funciona |
 
 Las 19 comprobaciones no cubren toda la sección 2: el correo larguísimo se midió aparte y el resto se confirmó con las
-pruebas automáticas o leyendo el código y la configuración anteriores. Las pruebas del servidor simulan la base. Nada
-de esto se ha verificado en producción.
+pruebas automáticas o leyendo el código y la configuración anteriores. Las pruebas del servidor simulan la base.
+
+**En producción**, sin ingresar a ninguna cuenta ni guardar nada:
+
+- 14 direcciones del sitio a 360 y 1240 px: sin errores ni desbordes. Sin sesión, los tres paneles llevan a Ingresar.
+- La API pide sesión en las rutas privadas, rechaza otros sitios, los JSON dañados y los envíos enormes, y ya no dice
+  cuántos clientes tiene cada plan.
+- **No se ha probado allá** lo que exige una cuenta (paneles, permisos, tickets) ni el envío de correos.
 
 ## 5. Queda pendiente
 
-- **Publicar.** Hasta entonces, producción tiene estas fallas.
-- Poner las cabeceras del sitio en Render y comprobar en Ingresos que salga la IP real (`DEPLOY.md`, secciones 2 y 4).
+- **Límite de intentos (2.4):** confirmar en producción que cada persona tiene su contador y que en Ingresos sale su
+  dirección.
+- **Enlaces de los correos:** `FRONTEND_URL` es `https://spefiber.com`, donde sigue la landing. Ingresar y recuperar la
+  contraseña desde el correo dan 404 hasta mover el dominio o poner ahí la dirección de Render.
+- Poner las cabeceras del sitio en Render (`DEPLOY.md`, sección 2). El 24 de diciembre todavía no estaban.
 - El `.env` viejo sigue en el historial público. Sus claves no son las que usa hoy la copia local. Falta
   confirmar que producción tampoco las use y que la clave de correo anterior esté eliminada en la cuenta que la creó.
 - **Decisiones del negocio:** los mensajes de los tickets se borran a los 7 días, también en tickets abiertos; el
